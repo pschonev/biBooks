@@ -9,8 +9,8 @@ It is recommended to clone the repository, create a virtual environment and then
 ```
 git clone https://github.com/pschonev/biBooks.git
 cd biBooks
-virtualenv -p python3 venv
-. venv/bin/activate
+virtualenv -p python3 bibook_env
+source bibook_env/bin/activate
 ```
 
 And then to install everything run
@@ -24,11 +24,11 @@ Finally install [Calibre](https://calibre-ebook.com/) as this will be used to co
 
 ## Basic Usage
 
-In general the two books have to provided in two files as a list of sentences seperated with a newline (see the [books](books/) folder for examples). There are several tools available to split a text into sentences (sentence tokenization) and generate this output format (I used [pySBD](https://github.com/nipunsadvilkar/pySBD)).
+The two books have to be provided in two files as a list of sentences seperated with a newline (see the [books](books/) folder for examples). There are several tools available to split a text into sentences (sentence tokenization) and generate this output format (I used [pySBD](https://github.com/nipunsadvilkar/pySBD)).
 
 Using these two files, you can simply run `python bilingual_books.py` and provide arguments via a config file with `-c [config_path]` (see [configs](configs/) for examples) or via the command line. The result will be a finished eBook file.
 
-Below the steps to go through are described. Note that step 1-3 have examples in the [notebooks folder](notebooks/) and 4-9 are done automatically when running `bilingual_books.py`.
+The steps to go through are described below. Note that step 1-3 have examples in the [notebooks folder](notebooks/) and 4-9 are done automatically when running `bilingual_books.py`.
 
 ###  Steps
 
