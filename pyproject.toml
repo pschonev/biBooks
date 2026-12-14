@@ -57,6 +57,8 @@ ignore = ["D", "ANN", "PLR", "E501", "G004", "TRY003", "EM101", "S311", "C901", 
 [tool.pyrefly]
 project-includes = ["src", "tests"]
 python-version = "3.12"
+# Optional extras (torch, russian) are not installed in CI.
+ignore-missing-imports = ["sentence_transformers", "udar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
