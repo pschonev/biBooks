@@ -1,3 +1,4 @@
+import hashlib
 import re
 import zipfile
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -15,6 +16,7 @@ from bibooks.embeddings.precomputed import PrecomputedEmbeddings
 
 DIM = 128
 MAX_SIZE = 4
+MERGE_NOISE = 0.5
 CONCEPT = re.compile(r"\bc\d+\b")
 
 CONTAINER = """<?xml version="1.0"?>
@@ -170,6 +172,16 @@ def sentence_vector(sentence: str) -> npt.NDArray[np.float32]:
     return np.sum([concept_vector(c) for c in concepts], axis=0, dtype=np.float32)
 
 
+def merge_noise(text: str) -> npt.NDArray[np.float32]:
+    """Per-overlap noise: like real embeddings, joined sentences never match exactly.
+
+    Without it a 2:2 merge ties with two 1:1 matches and the platform's float
+    rounding decides the alignment.
+    """
+    seed = int.from_bytes(hashlib.sha256(text.encode()).digest()[:4], "big")
+    return MERGE_NOISE * np.random.default_rng(seed).normal(size=DIM).astype(np.float32)
+
+
 def overlap_vectors(
     lines: list[str], max_size: int
 ) -> dict[str, npt.NDArray[np.float32]]:
@@ -178,10 +190,11 @@ def overlap_vectors(
         for text, start in zip(layer(lines, size), range(len(lines)), strict=False):
             if text == "PAD":
                 continue
-            vectors[text] = sum(
+            joined = sum(
                 (sentence_vector(s) for s in lines[start - size + 1 : start + 1]),
                 start=np.zeros(DIM, dtype=np.float32),
             )
+            vectors[text] = joined if size == 1 else joined + merge_noise(text)
     return vectors
 
 

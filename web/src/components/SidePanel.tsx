@@ -10,7 +10,7 @@ import {
 } from "../state/app";
 import { checkFileName, makeInput } from "../state/files";
 import { LanguagePicker } from "./LanguagePicker";
-import { BUTTON_SECONDARY, CARD, ERROR_TEXT, FOCUS, INPUT, MUTED } from "./ui";
+import { BUTTON_SECONDARY, CARD, ERROR_TEXT, FOCUS, INPUT, LINK, MUTED } from "./ui";
 
 interface SidePanelProps {
   sideKey: SideKey;
@@ -31,7 +31,42 @@ function modeClass(selected: boolean): string {
     : `${base} text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100`;
 }
 
-function Summary({ side }: { side: SideData }) {
+function CleaningNote({
+  side,
+  onToggle,
+}: {
+  side: SideData;
+  onToggle: (value: boolean) => void;
+}) {
+  if (!side.autoClean) {
+    return (
+      <p className={MUTED}>
+        Nothing was removed.{" "}
+        <button type="button" onClick={() => onToggle(true)} className={`${LINK} font-medium`}>
+          Remove license text and table of contents
+        </button>
+      </p>
+    );
+  }
+  if (side.removedSentences === 0) return null;
+  return (
+    <p className={MUTED}>
+      Removed {side.removedSentences.toLocaleString()} lines of license text and table
+      of contents.{" "}
+      <button type="button" onClick={() => onToggle(false)} className={`${LINK} font-medium`}>
+        Keep everything
+      </button>
+    </p>
+  );
+}
+
+function Summary({
+  side,
+  onToggleCleaning,
+}: {
+  side: SideData;
+  onToggleCleaning: (value: boolean) => void;
+}) {
   if (side.status === "reading") {
     return <p className={`text-sm ${MUTED}`}>Reading your text…</p>;
   }
@@ -47,12 +82,7 @@ function Summary({ side }: { side: SideData }) {
         {lines.toLocaleString()} sentences, {chapters.toLocaleString()}{" "}
         {chapters === 1 ? "chapter" : "chapters"} found
       </p>
-      {side.autoClean && side.removedSentences > 0 && (
-        <p className={MUTED}>
-          Removed {side.removedSentences.toLocaleString()} lines of Project
-          Gutenberg text and table of contents
-        </p>
-      )}
+      <CleaningNote side={side} onToggle={onToggleCleaning} />
     </div>
   );
 }
@@ -67,7 +97,6 @@ export function SidePanel({
 }: SidePanelProps) {
   const fileId = useId();
   const pasteId = useId();
-  const cleanId = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -208,21 +237,8 @@ export function SidePanel({
         onChange={changeLanguage}
       />
 
-      <div className="flex items-start gap-2">
-        <input
-          id={cleanId}
-          type="checkbox"
-          checked={side.autoClean}
-          onChange={(event) => toggleAutoClean(event.target.checked)}
-          className={`mt-0.5 h-4 w-4 rounded ${FOCUS}`}
-        />
-        <label htmlFor={cleanId} className="text-sm">
-          Automatically remove Project Gutenberg text and tables of contents
-        </label>
-      </div>
-
       <div aria-live="polite">
-        <Summary side={side} />
+        <Summary side={side} onToggleCleaning={toggleAutoClean} />
       </div>
     </section>
   );
