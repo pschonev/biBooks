@@ -1,0 +1,16 @@
+[book]
+title = "The Sign of the Four"
+author = "Arthur Conan Doyle"
+chapter_regex = "CHAPTER .{1,4} .*"
+
+[source]
+path = "../books/holmes_four/EN_holmes_four.txt"
+language = "en"
+
+[target]
+path = "../books/holmes_four/DE_holmes_four.txt"
+language = "de"
+
+[output]
+path = "../output/holmes_four.epub"
+layout = "vertical"

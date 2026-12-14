@@ -1,68 +1,192 @@
-# biBooks - Automatic Creation of Bilingual eBooks
+# biBooks
 
-This repository allows the creation of an ebook with text passages alternating in two languages for the purpose of language learning. Matching the two texts is done using [vecalign](https://github.com/thompsonb/vecalign) which itself relies on Facebook's language agnostic sentence representations [LASER](https://github.com/facebookresearch/LASER).
+Create bilingual e-books for language learning. Give biBooks two texts of the same book in two languages. It aligns them sentence by sentence and writes an EPUB that shows each passage with its translation.
 
-## Installation
+Alignment uses [Vecalign](https://github.com/thompsonb/vecalign) on multilingual sentence embeddings, so 1:1, 1:n and n:1 matches and omissions are handled.
 
-It is recommended to clone the repository, create a virtual environment and then install all requirements.
+## Install
 
-```
-git clone https://github.com/pschonev/biBooks.git
-cd biBooks
-virtualenv -p python3 bibook_env
-source bibook_env/bin/activate
+```bash
+uv tool install git+https://github.com/pschonev/biBooks
 ```
 
-And then to install everything run
+With Russian stress marks:
+
+```bash
+uv tool install "bibooks[russian] @ git+https://github.com/pschonev/biBooks"
 ```
-pip install -e .[full]
+
+Notes:
+
+- Vecalign builds a Cython extension, so a C compiler is required.
+- The `russian` extra depends on `hfst`, which needs Python 3.12.
+- The `torch` extra adds the `sentence-transformers` embedding backend.
+
+## Usage
+
+Inputs are `.txt` or `.epub` files. Text is split into sentences automatically. Files that already have one sentence per line (see `books/`) are kept as they are.
+
+```bash
+bibooks create SOURCE TARGET -o book.epub --src-lang en --tgt-lang de \
+    --title "The Sign of the Four" --chapter-regex "CHAPTER .{1,4} .*"
 ```
 
-Next run `python src/download_models.py` to get the necessary LASER models.
+Run `bibooks create --help` for all options.
 
-Finally install [Calibre](https://calibre-ebook.com/) as this will be used to convert our generated HTML files to the desired eBook format.
+### Whole e-books
 
-## Basic Usage
+Two EPUBs of the same book usually work as they are:
 
-The two books have to be provided in two files as a list of sentences seperated with a newline (see the [books](books/) folder for examples). There are several tools available to split a text into sentences (sentence tokenization) and generate this output format (I used [pySBD](https://github.com/nipunsadvilkar/pySBD)).
+```bash
+bibooks create a.epub b.epub -o out.epub --src-lang en --tgt-lang de
+```
 
-Using these two files, you can simply run `python bilingual_books.py` and provide arguments via a config file with `-c [config_path]` (see [configs](configs/) for examples) or via the command line. The result will be a finished eBook file.
+Extraction handles the structure of the books:
 
-The steps to go through are described below. Note that step 1-3 have examples in the [notebooks folder](notebooks/) and 4-9 are done automatically when running `bilingual_books.py`.
+- Project Gutenberg header and license are cut at the `*** START/END OF THE PROJECT GUTENBERG EBOOK ***` markers (`.txt` and `.epub`).
+- Cover, navigation, contents, copyright and non-linear spine documents are skipped. A plain contents list at the start of the text is removed when its titles repeat as chapter headings.
+- Chapters come from the source EPUB's table of contents (EPUB3 nav, else NCX), or from `h1`-`h3` headings when there is no usable table of contents. `--chapter-regex` takes precedence. Plain `.txt` input has no automatic chapters.
+- Title, author, publisher, description and cover are taken from the source EPUB. `--title`, `--author`, `--publisher`, `--description` and `--cover IMAGE` override them. The title falls back to the file name. The year is never taken from the source (a Project Gutenberg date is the ebook release date); set it with `--year`.
 
-###  Steps
+Front matter such as title pages and translator credits can still add a few messy pairs at the start. Clean each side with:
 
-1. Get text data in two files e.g. web scraping (see examples in [notebooks](notebooks/)) or converting eBook to txt using Calibre `ebook-convert [ebook_file] [output.txt]`
+```bash
+bibooks create a.epub b.epub -o out.epub \
+    --src-skip-start 12 --src-skip-end 3 --src-drop-regex "^Page \d+$" \
+    --tgt-skip-start 8 --tgt-drop-regex "^Seite \d+$"
+```
 
-2. Clean the text data
+`bibooks extract` writes the cleaned sentences of one book, one per line, so you can check what the aligner will see (it logs how many chapters it found):
 
-3. Run sentence tokenization, e.g. using [pySBD](https://github.com/nipunsadvilkar/pySBD)
+```bash
+bibooks extract a.epub -o a.txt --lang en --skip-start 12 --drop-regex "^Page \d+$"
+```
 
-4. Possible overlaps of n (e.g. 10) sentences are created with vecalign/overlap.py
+### Quality summary
 
-5.  These overlapped sentences are then embedded using LASER, making them comparable independent of their language
+After aligning, `create` logs one line with the number of pairs, the share of unmatched pairs (a sentence with no counterpart), the median and 90th percentile score and the longest run of unmatched pairs. It warns when 15% or more of the pairs are unmatched or 25 or more unmatched pairs follow each other. Healthy books are at 0-3% unmatched with runs of at most about 13.
 
-6. Then all 6 files (original sentences, overlaps and embeddings) are fed to the main vecalign algorithm to determine matching text passages
+### Project files
 
-7. The resulting alignment file indicates which lines of the original text with sentence tokenization match which each other. This can now be used to create a combined tab seperated (.tsv) file of matching text passages
+A `.bibooks.json` project is a versioned, self-contained snapshot: metadata (with cover), both texts with their cleaned sentences, chapter starts, the alignment and the settings. The web app saves and opens them. Build an EPUB from one without aligning again:
 
-8. This .tsv file is then converted into HTML format and can be accompanied by a .css file for styling
+```bash
+bibooks build-project book.bibooks.json -o out.epub [--stress] [--save-alignment-json]
+```
 
-9. With Calibre installed run `ebook-convert [HTML-file] [ebook-file]` to get an eBook file with the format of your choice (epub, mobi, etc.)
+Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` needs a Russian source.
 
-10. Finally you may want to open the eBook in Calibre and fix some issues or add additional things such as a cover pic
+### TOML config
 
+Describe the book in a TOML file and build it:
 
-Optional 6a: For Russian, use UDAR (https://github.com/reynoldsnlp/udar) to create a file with stresses added from the source file with sentence tokenization and use it instead of the unstressed source file
+```bash
+bibooks build configs/holmes_four.toml
+```
 
-## Background Info and Credits
+```toml
+[book]
+title = "The Sign of the Four"
+author = "Arthur Conan Doyle"
+chapter_regex = "CHAPTER .{1,4} .*"
 
-During my research how to handle this problem I stumbled across [this forum post from 2016](https://www.mobileread.com/forums/showthread.php?t=39719#8) explaining how to do the same thing except with [hunalign](https://github.com/danielvarga/hunalign) instead of vecalign. However when trying hunalign the results were very poor and the dictionary creation seemed tedious. However this forum post was still helpful for my overall procedural structure and it additionally linked to [this helpful blog post](https://languagefixation.wordpress.com/2011/02/23/how-to-create-parallel-texts-for-language-learning-part-2/) where I found the HTML conversion script. So credit to the user slex and doviende who also let me use his script.
+[source]
+path = "../books/holmes_four/holmes_four_st.en"
+language = "en"
 
+[target]
+path = "../books/holmes_four/holmes_four_st.de"
+language = "de"
 
+[output]
+path = "../output/holmes_four.epub"
+layout = "vertical"
+```
 
-## To-Do
-- better handling of paragraphs (e.g. keep paragraphs together up to a certain length or ensure a newline after a paragraph is over in the final document)
-- dynamic layout inspired by [Doppeltext](https://www.doppeltext.com/en/) 
-- automatically process files in eBook format (converting and cleaning newlines)
-- Create a MOBI dictionary from wiktionary https://github.com/nyg/wiktionary-to-kindle
+Relative paths are resolved against the config file's directory.
+
+### Config reference
+
+| Section | Key | Default | Meaning |
+| --- | --- | --- | --- |
+| `book` | `title` | source EPUB title, else source file name | Book title |
+| `book` | `author` | source EPUB author, else `"Unknown"` | Author |
+| `book` | `year` | none | Publication year (not read from the source EPUB) |
+| `book` | `publisher`, `description` | source EPUB metadata | Book metadata |
+| `book` | `cover` | source EPUB cover | Cover image file, relative to the config |
+| `book` | `chapter_regex` | none | A source sentence matching this regex starts a chapter (overrides automatic chapters) |
+| `source`, `target` | `path` | required | Input `.txt` or `.epub` |
+| `source`, `target` | `language` | required | Language code (for example `en`, `de`, `ru`) |
+| `source`, `target` | `skip_start`, `skip_end` | `0` | Sentences to drop at the start and end |
+| `source`, `target` | `drop_regex` | none | Drop every sentence matching this regex |
+| `source` | `stress` | `false` | Add Russian stress marks (needs the `russian` extra) |
+| `output` | `path` | required | EPUB file to write |
+| `output` | `layout` | `"vertical"` | `"vertical"` or `"side-by-side"` |
+| `output` | `save_alignment_json` | `false` | Also write `<output>.align.json` |
+| `alignment` | `embedding_backend` | `"onnx"` | `"onnx"` or `"sentence-transformers"` |
+| `alignment` | `model_name` | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | Hugging Face model repository |
+| `alignment` | `onnx_file` | `onnx/model_quantized.onnx` | ONNX file in the repository |
+| `alignment` | `aligner` | `"vecalign"` | `"vecalign"` (`"sentalign"` is reserved, not implemented) |
+| `alignment` | `batch_size` | `32` | Embedding batch size |
+| `alignment` | `device` | `"cpu"` | Device for `sentence-transformers` |
+| `alignment` | `max_alignment_size` | `8` | Largest n+m of an n:m alignment |
+| `alignment` | `search_buffer` | `10` | Vecalign search window around the coarse path |
+
+## Embedding backends
+
+The default is an int8 ONNX export of `paraphrase-multilingual-MiniLM-L12-v2`, run with `onnxruntime`. It downloads once from the Hugging Face hub and needs no PyTorch. It was chosen after comparing against the alignments of the original LASER setup on The Sign of the Four (en-de): MiniLM int8 F1 0.797, mpnet int8 0.785, potion 0.661.
+
+The `sentence-transformers` backend (`bibooks[torch]`) accepts any model from that library.
+
+## Layouts
+
+- `vertical`: each source passage is followed by its translation, smaller and in gray italics.
+- `side-by-side`: the same, but on wide screens the two passages sit in two columns. Narrow screens and e-ink readers without media query support fall back to the vertical look.
+
+## Alignment JSON
+
+With `save_alignment_json`, a `<output>.align.json` file is written next to the EPUB. It contains one record per aligned pair: `source_indices`, `target_indices`, `source_text`, `target_text`, `score` and `source_display`. Empty index lists mark omitted passages.
+
+## Development
+
+```bash
+uv sync --all-groups --all-extras
+uv run poe check
+uv run pytest -m slow
+```
+
+`pytest` skips the slow tests by default. They download a model or run real inference.
+
+## Web app
+
+Try it at <https://pschonev.github.io/biBooks/>. The whole pipeline runs in your browser with Pyodide and transformers.js, so your texts never leave your machine.
+
+- The first visit downloads about 150 MB (Python runtime plus the embedding model). The browser caches it for later visits.
+- Embedding runs on WebGPU when available, otherwise on single-threaded WebAssembly, which is slow for a full novel. Lower the maximum alignment size in the advanced settings to speed it up.
+- Russian stress marks are only available in the CLI.
+
+Run it locally:
+
+```bash
+uv run python scripts/prepare_web_assets.py
+cd web && npm install && npm run dev
+```
+
+`prepare_web_assets.py` builds the `bibooks` wheel and a Pyodide build of Vecalign (needs `git`, and downloads Python 3.14 and Emscripten on the first run; pass `--vecalign-wheel PATH` to skip that build).
+
+## Roadmap
+
+Evaluated ideas (LLM-assisted alignment repair, commentary editions, tap-to-reveal translations, dictionaries, a desktop app) are described in [docs/roadmap.md](docs/roadmap.md).
+
+## Dictionaries
+
+For tap-to-define on Kindle, build a free dictionary for your language pair with [wiktionary-to-kindle](https://github.com/nyg/wiktionary-to-kindle).
+
+## Credits
+
+- Alignment: [Vecalign](https://github.com/thompsonb/vecalign) by Brian Thompson, Apache-2.0. See `THIRD_PARTY_LICENSES.md`.
+- The idea and the first procedure come from a [MobileRead forum post from 2016](https://www.mobileread.com/forums/showthread.php?t=39719#8) by slex and doviende, and a [blog post on creating parallel texts](https://languagefixation.wordpress.com/2011/02/23/how-to-create-parallel-texts-for-language-learning-part-2/).
+
+## License
+
+MIT
