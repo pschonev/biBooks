@@ -1,6 +1,7 @@
 """Build the browser runtime assets: bibooks wheel, vecalign Pyodide wheel and manifest."""
 
 import argparse
+import ast
 import hashlib
 import json
 import logging
@@ -10,8 +11,6 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
-
-from bibooks.config import MAX_TOKENS
 
 logger = logging.getLogger("prepare_web_assets")
 
@@ -23,6 +22,19 @@ PYODIDE_PYTHON = "3.14"
 MODEL_NAME = "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
 MODEL_DTYPE = "q8"
 HASH_LENGTH = 12
+
+
+def read_max_tokens(config: Path) -> int:
+    """MAX_TOKENS from bibooks/config.py, read without importing the package."""
+    for node in ast.parse(config.read_text(encoding="utf-8")).body:
+        match node:
+            case ast.Assign(
+                targets=[ast.Name(id="MAX_TOKENS")],
+                value=ast.Constant(value=int() as value),
+            ):
+                return value
+    msg = f"{config} does not define MAX_TOKENS as an integer"
+    raise RuntimeError(msg)
 
 
 def check_vecalign_pin(pyproject: Path) -> None:
@@ -117,7 +129,7 @@ def prepare_web_assets(repo_root: Path, vecalign_wheel: Path) -> dict[str, objec
         "model": {
             "name": MODEL_NAME,
             "dtype": MODEL_DTYPE,
-            "maxTokens": MAX_TOKENS,
+            "maxTokens": read_max_tokens(repo_root / "src" / "bibooks" / "config.py"),
         },
     }
     manifest_path = public_dir / "runtime-manifest.json"

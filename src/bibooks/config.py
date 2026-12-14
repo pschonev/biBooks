@@ -5,9 +5,8 @@ import msgspec
 
 from bibooks.domain import Layout
 
-MAX_TOKENS = (
-    128  # the model's training length; the browser reads it from the web manifest
-)
+# The model's training length; the browser reads it from the web manifest.
+MAX_TOKENS = 128
 EmbeddingBackendName = Literal["onnx", "sentence-transformers"]
 AlignerName = Literal["vecalign", "sentalign"]
 
