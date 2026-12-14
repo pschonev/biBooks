@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   assertValidAlignment,
+  clampSelection,
+  defaultSplit,
   detachSide,
   isValidSplit,
   joinSentences,
@@ -8,6 +10,7 @@ import {
   moveToNext,
   moveToPrevious,
   pairsFromEngine,
+  selectionAfter,
   splitPair,
   toEnginePairs,
   validateAlignment,
@@ -119,6 +122,15 @@ describe("merging, splitting and separating", () => {
     expect(() => splitPair(BASE, 1, 2, 1)).toThrow(RangeError);
   });
 
+  it("proposes a valid split for every splittable pair", () => {
+    for (const candidate of BASE.filter((p) => p.source.length + p.target.length > 1)) {
+      const [a, b] = defaultSplit(candidate);
+      expect(isValidSplit(candidate, a, b)).toBe(true);
+    }
+    expect(defaultSplit(BASE[1])).toEqual([1, 1]);
+    expect(defaultSplit(pair([0], [0]))).toEqual([1, 0]);
+  });
+
   it("separates one side into its own unmatched pair", () => {
     const next = detachSide(BASE, 1, "target");
     expect(next[1]).toEqual({ source: [], target: [1], score: null, manual: true });
@@ -181,6 +193,36 @@ describe("invariants under random edits", () => {
         check(pairs);
       }
     }
+  });
+});
+
+describe("selection after an edit", () => {
+  it("keeps the pair that was acted on selected", () => {
+    const up = moveToPrevious(BASE, 1, "source");
+    expect(up[selectionAfter("previous", 1, BASE.length, up.length) ?? -1].source).toEqual([2]);
+
+    const upRemoved = moveToPrevious(BASE, 3, "source");
+    const upIndex = selectionAfter("previous", 3, BASE.length, upRemoved.length);
+    expect(upIndex).toBe(2);
+    expect(upRemoved[upIndex ?? -1].source).toContain(4);
+
+    const downRemoved = moveToNext(BASE, 3, "source");
+    const downIndex = selectionAfter("next", 3, BASE.length, downRemoved.length);
+    expect(downRemoved[downIndex ?? -1].source).toContain(4);
+
+    const joined = mergeWithNext(BASE, 1);
+    expect(joined[selectionAfter("join", 1, BASE.length, joined.length) ?? -1].source).toEqual([1, 2, 3]);
+
+    const split = splitPair(BASE, 1, 1, 0);
+    expect(split[selectionAfter("split", 1, BASE.length, split.length) ?? -1].source).toEqual([1]);
+  });
+
+  it("clamps to the list and clears when it is empty", () => {
+    expect(selectionAfter("next", 5, 6, 4)).toBe(3);
+    expect(selectionAfter("next", 0, 1, 0)).toBeNull();
+    expect(clampSelection(7, 3)).toBe(2);
+    expect(clampSelection(null, 3)).toBeNull();
+    expect(clampSelection(-1, 3)).toBe(0);
   });
 });
 

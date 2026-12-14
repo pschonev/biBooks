@@ -1,3 +1,4 @@
+import type { BookMetadata } from "../engine/protocol";
 import type { SideData, SideKey } from "./app";
 import { extensionOf, fileStem } from "./files";
 
@@ -59,8 +60,13 @@ function firstText(...values: readonly (string | null | undefined)[]): string {
   return "";
 }
 
-function yearOf(date: string | null | undefined): string {
-  return date?.match(YEAR_PATTERN)?.[1] ?? "";
+function yearOf(meta: BookMetadata | null): string {
+  return meta?.date?.match(YEAR_PATTERN)?.[1] ?? "";
+}
+
+function suggestedYear(a: BookMetadata | null, b: BookMetadata | null): string {
+  if (a?.gutenberg === true || b?.gutenberg === true) return "";
+  return firstText(yearOf(a), yearOf(b));
 }
 
 function fileTitle(side: SideData): string {
@@ -88,7 +94,7 @@ export function resolveDetails(
       edits.title ??
       firstText(a?.title, b?.title, fileTitle(source), fileTitle(target)),
     author: edits.author ?? firstText(a?.author, b?.author),
-    year: edits.year ?? firstText(yearOf(a?.date), yearOf(b?.date)),
+    year: edits.year ?? suggestedYear(a, b),
     publisher: edits.publisher ?? firstText(a?.publisher, b?.publisher),
     description: edits.description ?? firstText(a?.description, b?.description),
     sourceLanguage: edits.sourceLanguage ?? source.language,

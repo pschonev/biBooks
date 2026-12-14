@@ -9,6 +9,7 @@ from bibooks.extract.text import (
     RawBook,
     RawEntry,
     gutenberg_bounds,
+    has_gutenberg_marker,
     is_contents_heading,
     normalize_line,
     split_paragraph,
@@ -224,4 +225,5 @@ def build_extracted(
         starts = chapter_starts(heading_entries(raw.paragraphs, flow.kept), flow)
     if len(starts) < MIN_CHAPTERS_FROM_TOC:
         starts = ()
-    return ExtractedText(tuple(sentences), starts, raw.metadata)
+    gutenberg = has_gutenberg_marker([p.text for p in raw.paragraphs])
+    return ExtractedText(tuple(sentences), starts, raw.metadata, gutenberg)

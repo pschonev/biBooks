@@ -9,6 +9,7 @@ import {
 } from "./app";
 import { deleteSentences, markChapter } from "./cleanup";
 import { checkCoverFile, coverMediaType } from "./details";
+import { BAD_PROJECT_MESSAGE, friendlyError } from "./errors";
 import { toProjectFile } from "./projectFile";
 import { restoreProject } from "./restore";
 
@@ -25,6 +26,7 @@ const BOOK: ExtractedBook = {
     description: "About things.",
     cover_media_type: "image/png",
     cover_base64: "AAAA",
+    gutenberg: false,
   },
 };
 
@@ -123,6 +125,25 @@ describe("project file", () => {
     expect(metadata.target_language).toBe("de");
   });
 
+  it("does not prefill the year of a Project Gutenberg book", () => {
+    let state = createInitialState("de");
+    state = appReducer(state, {
+      type: "readDone",
+      side: "source",
+      book: { ...BOOK, metadata: { ...BOOK.metadata, gutenberg: true, date: "2005-08-17" } },
+    });
+    state = appReducer(state, { type: "readDone", side: "target", book: BOOK });
+    expect(toProjectFile(state).metadata.year).toBeNull();
+    state = appReducer(state, {
+      type: "readDone",
+      side: "source",
+      book: BOOK,
+    });
+    expect(toProjectFile(state).metadata.year).toBe("1892");
+    state = appReducer(state, { type: "setDetails", edits: { year: "1915" } });
+    expect(toProjectFile(state).metadata.year).toBe("1915");
+  });
+
   it("round-trips cleanup steps, manual pairs and the cover", () => {
     let state = aligned();
     const edited = markChapter(state.source.history.present, 2, "Chapter Two");
@@ -186,6 +207,18 @@ describe("project file", () => {
     expect(stepBlocker(state, "details")).toBeNull();
     state = appReducer(state, { type: "setDetails", edits: { title: "  " } });
     expect(stepBlocker(state, "details")).toBe("Give the book a title");
+  });
+});
+
+describe("project errors", () => {
+  it("explains a damaged project file but not a text encoding problem", () => {
+    expect(friendlyError("msgspec.ValidationError: Object missing required field `metadata`")).toBe(
+      BAD_PROJECT_MESSAGE,
+    );
+    expect(friendlyError("ValueError: alignment pair 3: source index 9 is outside 0..4")).toBe(
+      BAD_PROJECT_MESSAGE,
+    );
+    expect(friendlyError("UnicodeDecodeError: 'utf-8' codec can't decode byte")).toMatch(/UTF-8/);
   });
 });
 

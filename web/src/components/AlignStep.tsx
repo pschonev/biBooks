@@ -1,20 +1,25 @@
-import { Download, Play, Square } from "lucide-react";
+import { Play, Square } from "lucide-react";
 import type { Dispatch } from "react";
-import type { Pair } from "../engine/protocol";
 import type { Engine } from "../engine/useEngine";
-import { type AppAction, type AppState, sideSentences } from "../state/app";
+import {
+  type AppAction,
+  type AppState,
+  hasManualEdits,
+  sideSentences,
+} from "../state/app";
 import {
   README_INSTALL_URL,
+  basisText,
   commandLineSeconds,
   effectiveDevice,
   estimateSeconds,
   formatDuration,
   showsCommandLineHint,
 } from "../state/estimate";
+import { REMATCH_WARNING } from "../state/messages";
 import type { Jobs } from "../useJobs";
 import { AlignProgress } from "./AlignProgress";
 import { EnginePanel } from "./EnginePanel";
-import { PairsTable } from "./PairsTable";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ERROR_TEXT, INPUT, LINK, MUTED } from "./ui";
 
 interface AlignStepProps {
@@ -22,9 +27,6 @@ interface AlignStepProps {
   dispatch: Dispatch<AppAction>;
   engine: Engine;
   jobs: Jobs;
-  onDownloadEpub: (pairs: Pair[]) => void;
-  onDownloadAlignment: (pairs: Pair[]) => void;
-  downloadError: string | null;
 }
 
 function EstimateNote({ state, engine, jobs }: Pick<AlignStepProps, "state" | "engine" | "jobs">) {
@@ -37,14 +39,13 @@ function EstimateNote({ state, engine, jobs }: Pick<AlignStepProps, "state" | "e
     state.speed,
     state.device,
     engine.status?.threads ?? 1,
+    state.achieved,
   );
   return (
     <div className="space-y-1">
       <p className="text-sm">
         Estimated time: <strong>{formatDuration(estimate.seconds)}</strong>
-        <span className={MUTED}>
-          {estimate.measured ? " (based on your speed test)" : " (a rough guess)"}
-        </span>
+        <span className={MUTED}>{basisText(estimate.basis)}</span>
       </p>
       {showsCommandLineHint(estimate) && (
         <p className={`text-sm ${MUTED}`}>
@@ -103,20 +104,18 @@ function Options({ state, dispatch }: Pick<AlignStepProps, "state" | "dispatch">
   );
 }
 
-export function AlignStep({
-  state,
-  dispatch,
-  engine,
-  jobs,
-  onDownloadEpub,
-  onDownloadAlignment,
-  downloadError,
-}: AlignStepProps) {
+export function AlignStep({ state, dispatch, engine, jobs }: AlignStepProps) {
   const running = state.align.status === "running";
-  const pairs = state.align.pairs;
+  const matched = state.alignment !== null;
   const sourceCount = sideSentences(state.source).length;
   const targetCount = sideSentences(state.target).length;
   const device = effectiveDevice(state.device, state.speed);
+
+  const start = () => {
+    if (hasManualEdits(state.alignment) && !window.confirm(REMATCH_WARNING)) return;
+    jobs.startAlign();
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -133,6 +132,7 @@ export function AlignStep({
         jobs={jobs}
         speed={state.speed}
         device={state.device}
+        achieved={state.achieved}
         expanded={!running}
       />
 
@@ -156,15 +156,23 @@ export function AlignStep({
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            disabled={!engine.ready || jobs.job !== "idle"}
-            onClick={jobs.startAlign}
-            className={BUTTON_PRIMARY}
-          >
-            <Play className="h-4 w-4" aria-hidden="true" />
-            {pairs === null ? "Start matching" : "Match again"}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={!engine.ready || jobs.job !== "idle"}
+              onClick={start}
+              className={matched ? BUTTON_SECONDARY : BUTTON_PRIMARY}
+            >
+              <Play className="h-4 w-4" aria-hidden="true" />
+              {matched ? "Match again" : "Start matching"}
+            </button>
+            {matched && (
+              <p className={`text-xs ${MUTED}`}>
+                The texts are already matched. Matching again replaces the result,
+                including corrections you made by hand.
+              </p>
+            )}
+          </>
         )}
         {state.align.error !== null && (
           <p role="alert" className={ERROR_TEXT}>
@@ -172,31 +180,6 @@ export function AlignStep({
           </p>
         )}
       </section>
-
-      {pairs !== null && (
-        <section className="space-y-4" aria-labelledby="result-title">
-          <AlignProgress progress={engine.progress} elapsedSeconds={jobs.elapsedSeconds} finished />
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 id="result-title" className="font-medium">
-              {pairs.length.toLocaleString()} matched pairs
-            </h2>
-            <button type="button" onClick={() => onDownloadEpub(pairs)} className={BUTTON_SECONDARY}>
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Download e-book (.epub)
-            </button>
-            <button type="button" onClick={() => onDownloadAlignment(pairs)} className={BUTTON_SECONDARY}>
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Download matches (.json)
-            </button>
-          </div>
-          {downloadError !== null && (
-            <p role="alert" className={ERROR_TEXT}>
-              {downloadError}
-            </p>
-          )}
-          <PairsTable pairs={pairs} />
-        </section>
-      )}
     </div>
   );
 }

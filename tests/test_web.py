@@ -110,7 +110,24 @@ def test_extract_book_returns_sentences_and_metadata(
     assert extracted.sentences == ["Body one.", "Body two."]
     assert extracted.metadata.title == "Tiny"
     assert extracted.metadata.cover_base64 is None
+    assert extracted.metadata.gutenberg is False
     assert extracted.removed_sentences == 0
+
+
+def test_extract_book_flags_gutenberg_epubs(tmp_path: Path, epub_kit: EpubKit) -> None:
+    path = epub_kit.make_epub(
+        tmp_path / "book.epub",
+        {
+            "head.xhtml": epub_kit.page(
+                "<p>*** START OF THE PROJECT GUTENBERG EBOOK TEST ***</p>"
+            ),
+            "body.xhtml": epub_kit.page("<p>Body one. Body two.</p>"),
+        },
+        metadata="<dc:title>Tiny</dc:title><dc:date>2005-08-17</dc:date>",
+    )
+    extracted = web.extract_book(str(path), "en")
+    assert extracted.metadata.gutenberg is True
+    assert extracted.metadata.date == "2005-08-17"
 
 
 def test_extract_book_reports_removed_boilerplate_and_can_keep_it(
@@ -124,7 +141,9 @@ def test_extract_book_reports_removed_boilerplate_and_can_keep_it(
     )
     cleaned = web.extract_book(str(path), "en")
     assert cleaned.sentences == ["Body one.", "Body two."]
+    assert cleaned.metadata.gutenberg is True
     raw = web.extract_book(str(path), "en", auto_clean=False)
+    assert raw.metadata.gutenberg is True
     assert raw.removed_sentences == 0
     assert cleaned.removed_sentences == len(raw.sentences) - len(cleaned.sentences)
     assert cleaned.removed_sentences >= 4

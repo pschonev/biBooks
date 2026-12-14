@@ -94,6 +94,23 @@ export function assertValidAlignment(
   if (problem !== null) throw new Error(problem);
 }
 
+export type EditKind = "previous" | "next" | "join" | "split" | "separate";
+
+export function clampSelection(selection: number | null, count: number): number | null {
+  if (selection === null || count === 0) return null;
+  return Math.min(Math.max(selection, 0), count - 1);
+}
+
+export function selectionAfter(
+  kind: EditKind,
+  index: number,
+  countBefore: number,
+  countAfter: number,
+): number | null {
+  const actedPairWasRemoved = kind === "previous" && countAfter < countBefore;
+  return clampSelection(actedPairWasRemoved ? index - 1 : index, countAfter);
+}
+
 function assertPair(pairs: readonly ProjectPair[], index: number): ProjectPair {
   const pair = pairs[index];
   if (pair === undefined) throw new RangeError(`Pair ${index + 1} does not exist`);
@@ -178,6 +195,18 @@ export function isValidSplit(
   const firstHasText = sourceCut > 0 || targetCut > 0;
   const secondHasText = sourceCut < pair.source.length || targetCut < pair.target.length;
   return firstHasText && secondHasText;
+}
+
+export function defaultSplit(pair: ProjectPair): [source: number, target: number] {
+  const s = pair.source.length;
+  const t = pair.target.length;
+  const candidates: [number, number][] = [
+    [Math.ceil(s / 2), Math.ceil(t / 2)],
+    [s, 0],
+    [0, t],
+    [Math.floor(s / 2), Math.floor(t / 2)],
+  ];
+  return candidates.find(([a, b]) => isValidSplit(pair, a, b)) ?? [s, 0];
 }
 
 export function splitPair(

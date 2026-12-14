@@ -152,9 +152,9 @@ export function SidePanel({
             <FileText className="h-8 w-8 text-indigo-600" aria-hidden="true" />
           )}
           <p className="break-all text-sm">
-            {side.fileInput === null
-              ? "Drag an EPUB or TXT file here"
-              : side.fileInput.name}
+            {side.fileInput?.name ??
+              side.restoredName ??
+              "Drag an EPUB or TXT file here"}
           </p>
           <input
             ref={picker}

@@ -17,6 +17,7 @@ const BOOK: ExtractedBook = {
     description: null,
     cover_media_type: null,
     cover_base64: null,
+    gutenberg: false,
   },
 };
 

@@ -11,6 +11,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from bibooks.config import MAX_TOKENS
+
 logger = logging.getLogger("prepare_web_assets")
 
 VECALIGN_REPO = "https://github.com/thompsonb/vecalign.git"
@@ -112,7 +114,11 @@ def prepare_web_assets(repo_root: Path, vecalign_wheel: Path) -> dict[str, objec
         "vecalignWheel": (target / vecalign_wheel.name)
         .relative_to(public_dir)
         .as_posix(),
-        "model": {"name": MODEL_NAME, "dtype": MODEL_DTYPE},
+        "model": {
+            "name": MODEL_NAME,
+            "dtype": MODEL_DTYPE,
+            "maxTokens": MAX_TOKENS,
+        },
     }
     manifest_path = public_dir / "runtime-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

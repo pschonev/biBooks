@@ -76,7 +76,8 @@ def summary(pairs_json):
 
 
 def save_project(project_json):
-    return web.dump_project_json(msgspec.json.decode(project_json, type=web.ProjectFile))
+    project = msgspec.json.decode(project_json, type=web.ProjectFile)
+    return web.dump_project_json(project)
 
 
 def open_project(project_bytes):

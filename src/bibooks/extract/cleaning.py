@@ -54,4 +54,5 @@ def apply_cleaning(
         sentences=tuple(sentences[i] for i in kept),
         chapter_starts=tuple(ChapterStart(i, t) for i, t in sorted(starts.items())),
         metadata=extracted.metadata,
+        gutenberg=extracted.gutenberg,
     )

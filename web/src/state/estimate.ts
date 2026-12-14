@@ -3,6 +3,7 @@ import type {
   Device,
   DeviceSpeed,
   EmbeddingDevice,
+  SpeedRecord,
   SpeedResult,
 } from "../engine/protocol";
 import { predictSeconds, speedRate } from "../engine/sampling";
@@ -20,7 +21,7 @@ const MINUTES_PER_HOUR = 60;
 const SHORT_WAIT_SECONDS = 45;
 const MINUTES_ONLY_LIMIT = 90;
 
-export type EstimateBasis = "run" | "test" | "guess";
+export type EstimateBasis = "run" | "test" | "sample" | "guess";
 
 export interface TimeEstimate {
   seconds: number;
@@ -42,9 +43,18 @@ function deviceSpeed(
   return device === "webgpu" ? speed.webgpu : speed.wasm;
 }
 
+export function measuredOnTexts(
+  speed: SpeedRecord | null,
+  device: EmbeddingDevice,
+  passages: number,
+): boolean {
+  const tested = deviceSpeed(speed, device);
+  return speed?.origin === "texts" && tested?.passages === passages;
+}
+
 export function estimateSeconds(
   passages: number,
-  speed: SpeedResult | null,
+  speed: SpeedRecord | null,
   device: Device,
   threads: number,
   achieved: AchievedRate | null = null,
@@ -55,7 +65,10 @@ export function estimateSeconds(
   }
   const tested = deviceSpeed(speed, chosen);
   if (tested !== null) {
-    return { seconds: predictSeconds(tested.timings, passages), basis: "test" };
+    return {
+      seconds: predictSeconds(tested.timings, passages),
+      basis: measuredOnTexts(speed, chosen, passages) ? "test" : "sample",
+    };
   }
   const rate = threads > 1 ? MULTI_THREAD_RATE : SINGLE_THREAD_RATE;
   return { seconds: passages / rate, basis: "guess" };
@@ -64,6 +77,7 @@ export function estimateSeconds(
 export function basisText(basis: EstimateBasis): string {
   if (basis === "run") return " (based on your last run)";
   if (basis === "test") return " (based on your speed test)";
+  if (basis === "sample") return " (based on a speed test with sample text)";
   return " (a rough guess)";
 }
 
@@ -101,10 +115,11 @@ export function describeSpeed(
   achieved: AchievedRate | null = null,
 ): string | null {
   const chosen = effectiveDevice(device, speed);
+  const threads = speed?.threads ?? 1;
   const where =
     chosen === "webgpu"
       ? "using the graphics card"
-      : `using ${speed?.threads ?? 1} processor ${speed?.threads === 1 ? "core" : "cores"}`;
+      : `using ${threads} processor ${threads === 1 ? "core" : "cores"}`;
   if (achieved !== null && achieved.device === chosen) {
     return `about ${formatRate(achieved.rate)} sentences per second, ${where} (last run)`;
   }

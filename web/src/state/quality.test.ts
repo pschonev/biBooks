@@ -96,8 +96,12 @@ describe("verdict and wording", () => {
   it("describes the result in plain words", () => {
     const pairs = [...Array.from({ length: 19 }, () => matched(0.2)), unmatched()];
     expect(describeQuality(summarize(pairs))).toBe(
-      "19 matched pairs. 1 piece of text (5%) has no partner.",
+      "19 matched pairs. 1 sentence (3%) has no partner.",
     );
+    const wide: ProjectPair = { source: [0, 1, 2], target: [], score: null, manual: true };
+    const report = summarize([matched(0.1), wide]);
+    expect(report.unmatchedSentences).toBe(3);
+    expect(report.totalSentences).toBe(5);
     expect(describeQuality(summarize([matched(0.1)]))).toContain("Every sentence has a partner");
   });
 

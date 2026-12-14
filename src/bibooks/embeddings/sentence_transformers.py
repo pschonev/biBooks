@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from bibooks.config import MAX_TOKENS
 from bibooks.core import EmbeddingBackend, EmbeddingMatrix
 
 if TYPE_CHECKING:
@@ -23,9 +24,9 @@ class SentenceTransformersEmbeddings(EmbeddingBackend):
         except ImportError as e:
             msg = "The sentence-transformers backend needs the 'torch' extra: install bibooks[torch]"
             raise ImportError(msg) from e
-        object.__setattr__(
-            self, "model", SentenceTransformer(self.model_name, device=self.device)
-        )
+        model = SentenceTransformer(self.model_name, device=self.device)
+        model.max_seq_length = MAX_TOKENS
+        object.__setattr__(self, "model", model)
 
     def embed(self, texts: Sequence[str]) -> EmbeddingMatrix:
         encoded = self.model.encode(

@@ -33,7 +33,13 @@ function windows(size: number): string[] {
   );
 }
 
+const REPEATS = 3;
+
+const PASSAGES: readonly string[] = Array.from({ length: MAX_WINDOW }, (_, i) =>
+  windows(i + 1),
+).flat();
+
 export const BUILTIN_SAMPLE: readonly string[] = Array.from(
-  { length: MAX_WINDOW },
-  (_, i) => windows(i + 1),
+  { length: REPEATS },
+  () => PASSAGES,
 ).flat();

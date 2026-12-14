@@ -1,30 +1,27 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer } from "react";
 import { AlignStep } from "./components/AlignStep";
 import { BootScreen } from "./components/BootScreen";
 import { CleanupStep } from "./components/CleanupStep";
+import { DetailsStep } from "./components/DetailsStep";
+import { DownloadStep } from "./components/DownloadStep";
 import { EnginePanel } from "./components/EnginePanel";
 import { Footer } from "./components/Footer";
+import { ResumeBanner } from "./components/ResumeBanner";
+import { ReviewStep } from "./components/ReviewStep";
 import { Stepper } from "./components/Stepper";
 import { TextsStep } from "./components/TextsStep";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, MUTED } from "./components/ui";
-import { downloadBytes } from "./download";
-import type { Pair } from "./engine/protocol";
-import { errorMessage, useEngine } from "./engine/useEngine";
+import { useEngine } from "./engine/useEngine";
 import {
   STEP_ORDER,
   appReducer,
   createInitialState,
   stepBlocker,
-  suggestMetadata,
 } from "./state/app";
-import { friendlyError } from "./state/errors";
+import { useAutosave } from "./useAutosave";
+import { useFileJobs } from "./useFileJobs";
 import { useJobs } from "./useJobs";
 import { useReader } from "./useReader";
-
-const EPUB_MIME_TYPE = "application/epub+zip";
-const JSON_MIME_TYPE = "application/json";
-const UNTITLED = "Untitled";
-const UNKNOWN_AUTHOR = "Unknown";
 
 export default function App() {
   const engine = useEngine();
@@ -33,10 +30,11 @@ export default function App() {
     navigator.language,
     createInitialState,
   );
-  const [downloadError, setDownloadError] = useState<string | null>(null);
   useReader(engine, "source", state.source, dispatch);
   useReader(engine, "target", state.target, dispatch);
   const jobs = useJobs(engine, state, dispatch, state.step === "align");
+  const files = useFileJobs(engine, state, dispatch);
+  const autosave = useAutosave(state, dispatch);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -54,47 +52,18 @@ export default function App() {
       </>
     );
   }
-  const client = engine.client;
-  const suggestion = suggestMetadata(state.source);
-  const title = suggestion.title.trim() || UNTITLED;
-
-  const downloadEpub = async (pairs: Pair[]) => {
-    setDownloadError(null);
-    try {
-      const bytes = await client.call({
-        method: "buildEpub",
-        pairs,
-        sourceSentences: state.source.history.present.sentences,
-        request: {
-          title,
-          author: suggestion.author.trim() || UNKNOWN_AUTHOR,
-          source_language: state.source.language,
-          target_language: state.target.language,
-          chapter_regex: state.settings.chapter_regex,
-          layout: state.settings.layout,
-          chapter_starts: state.source.history.present.chapter_starts,
-        },
-      });
-      downloadBytes(bytes, `${title}.epub`, EPUB_MIME_TYPE);
-    } catch (err) {
-      setDownloadError(friendlyError(errorMessage(err)));
-    }
-  };
-
-  const downloadAlignment = async (pairs: Pair[]) => {
-    setDownloadError(null);
-    try {
-      const bytes = await client.call({ method: "alignmentJson", pairs });
-      downloadBytes(bytes, `${title}.align.json`, JSON_MIME_TYPE);
-    } catch (err) {
-      setDownloadError(friendlyError(errorMessage(err)));
-    }
-  };
 
   const index = STEP_ORDER.indexOf(state.step);
   const previous = index > 0 ? STEP_ORDER[index - 1] : null;
-  const next = STEP_ORDER[index + 1];
+  const next = index < STEP_ORDER.length - 1 ? STEP_ORDER[index + 1] : null;
   const blocker = stepBlocker(state, state.step);
+  const showEngine = state.step === "texts" || state.step === "cleanup";
+  const alignment = state.alignment;
+
+  const startNewBook = () => {
+    autosave.forget();
+    dispatch({ type: "reset", browserLanguage: navigator.language });
+  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-5 sm:px-6">
@@ -106,27 +75,36 @@ export default function App() {
         />
       </header>
       <main className="flex-1 space-y-6">
-        {state.step === "texts" && <TextsStep state={state} dispatch={dispatch} />}
+        {autosave.offer !== null && (
+          <ResumeBanner
+            record={autosave.offer}
+            onContinue={autosave.accept}
+            onStartFresh={autosave.decline}
+          />
+        )}
+        {state.step === "texts" && (
+          <TextsStep state={state} dispatch={dispatch} files={files} />
+        )}
         {state.step === "cleanup" && (
           <CleanupStep state={state} dispatch={dispatch} />
         )}
         {state.step === "align" && (
-          <AlignStep
-            state={state}
-            dispatch={dispatch}
-            engine={engine}
-            jobs={jobs}
-            onDownloadEpub={(pairs) => void downloadEpub(pairs)}
-            onDownloadAlignment={(pairs) => void downloadAlignment(pairs)}
-            downloadError={downloadError}
-          />
+          <AlignStep state={state} dispatch={dispatch} engine={engine} jobs={jobs} />
         )}
-        {state.step !== "align" && (
+        {state.step === "review" && alignment !== null && (
+          <ReviewStep state={state} history={alignment} dispatch={dispatch} />
+        )}
+        {state.step === "details" && <DetailsStep state={state} dispatch={dispatch} />}
+        {state.step === "download" && (
+          <DownloadStep state={state} files={files} onNewBook={startNewBook} />
+        )}
+        {showEngine && (
           <EnginePanel
             engine={engine}
             jobs={jobs}
             speed={state.speed}
             device={state.device}
+            achieved={state.achieved}
             expanded={false}
           />
         )}
@@ -144,22 +122,24 @@ export default function App() {
           >
             Back
           </button>
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {blocker !== null && (
-              <p id="next-reason" className={`text-sm ${MUTED}`}>
-                {blocker}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={blocker !== null}
-              aria-describedby={blocker !== null ? "next-reason" : undefined}
-              onClick={() => dispatch({ type: "goto", step: next })}
-              className={BUTTON_PRIMARY}
-            >
-              Next
-            </button>
-          </div>
+          {next !== null && (
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              {blocker !== null && (
+                <p id="next-reason" className={`text-sm ${MUTED}`}>
+                  {blocker}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={blocker !== null}
+                aria-describedby={blocker !== null ? "next-reason" : undefined}
+                onClick={() => dispatch({ type: "goto", step: next })}
+                className={BUTTON_PRIMARY}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </nav>
       </main>
       <Footer />
