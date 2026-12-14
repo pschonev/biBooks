@@ -1,0 +1,76 @@
+import type { SideData } from "./app";
+import type { CoverChoice, DetailsEdits } from "./details";
+import { type History, createHistory } from "./history";
+import type {
+  ProjectFile,
+  ProjectMetadata,
+  ProjectPair,
+  ProjectSettings,
+  ProjectSide,
+} from "./project";
+
+export interface RestoredProject {
+  source: SideData;
+  target: SideData;
+  settings: ProjectSettings;
+  details: DetailsEdits;
+  cover: CoverChoice;
+  alignment: History<ProjectPair[]> | null;
+}
+
+function restoreSide(side: ProjectSide): SideData {
+  return {
+    mode: "file",
+    fileInput: null,
+    restoredName: side.file_name,
+    pasted: "",
+    pastedInput: null,
+    language: side.language,
+    languageTouched: true,
+    autoClean: true,
+    status: "ready",
+    error: null,
+    removedSentences: 0,
+    metadata: null,
+    originalText: side.original_text,
+    history: createHistory({
+      sentences: side.sentences,
+      chapter_starts: side.chapter_starts,
+      cleanup: side.cleanup,
+    }),
+  };
+}
+
+function restoreDetails(metadata: ProjectMetadata): DetailsEdits {
+  return {
+    title: metadata.title,
+    author: metadata.author ?? "",
+    year: metadata.year ?? "",
+    publisher: metadata.publisher ?? "",
+    description: metadata.description ?? "",
+    sourceLanguage: metadata.source_language,
+    targetLanguage: metadata.target_language,
+  };
+}
+
+function restoreCover(metadata: ProjectMetadata): CoverChoice {
+  if (metadata.cover_media_type === null || metadata.cover_base64 === null) {
+    return { kind: "none" };
+  }
+  return {
+    kind: "file",
+    image: { mediaType: metadata.cover_media_type, base64: metadata.cover_base64 },
+  };
+}
+
+export function restoreProject(project: ProjectFile): RestoredProject {
+  return {
+    source: restoreSide(project.source),
+    target: restoreSide(project.target),
+    settings: project.settings,
+    details: restoreDetails(project.metadata),
+    cover: restoreCover(project.metadata),
+    alignment:
+      project.alignment.length === 0 ? null : createHistory(project.alignment),
+  };
+}

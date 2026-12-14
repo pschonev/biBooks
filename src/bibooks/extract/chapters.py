@@ -112,11 +112,23 @@ def toc_contents_paragraphs(toc: Sequence[RawEntry]) -> set[int]:
     return dropped
 
 
-def build_flow(raw: RawBook, language: str) -> tuple[list[str], Flow]:
-    texts = [p.text for p in raw.paragraphs]
+def kept_paragraphs(
+    raw: RawBook, texts: Sequence[str], *, auto_clean: bool
+) -> tuple[int, int, list[int]]:
+    """Paragraph range and kept paragraph indices; without auto_clean nothing is trimmed or dropped."""
+    if not auto_clean:
+        return 0, len(texts), list(range(len(texts)))
     begin, end = gutenberg_bounds(texts)
     listed = toc_contents_paragraphs(raw.toc)
     kept = drop_contents_block(texts, [i for i in range(begin, end) if i not in listed])
+    return begin, end, kept
+
+
+def build_flow(
+    raw: RawBook, language: str, *, auto_clean: bool = True
+) -> tuple[list[str], Flow]:
+    texts = [p.text for p in raw.paragraphs]
+    begin, end, kept = kept_paragraphs(raw, texts, auto_clean=auto_clean)
     sentences: list[str] = []
     starts: list[int] = []
     body_pos: int | None = None
@@ -202,9 +214,11 @@ def heading_entries(
     return [RawEntry(" ".join(texts), i) for i, texts in groups]
 
 
-def build_extracted(raw: RawBook, language: str) -> ExtractedText:
+def build_extracted(
+    raw: RawBook, language: str, *, auto_clean: bool = True
+) -> ExtractedText:
     """Trimmed sentences of a book with chapter starts from its TOC, or from headings as a fallback."""
-    sentences, flow = build_flow(raw, language)
+    sentences, flow = build_flow(raw, language, auto_clean=auto_clean)
     starts = chapter_starts(raw.toc, flow)
     if len(starts) < MIN_CHAPTERS_FROM_TOC:
         starts = chapter_starts(heading_entries(raw.paragraphs, flow.kept), flow)

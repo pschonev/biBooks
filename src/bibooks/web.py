@@ -69,6 +69,7 @@ class ExtractedDTO(msgspec.Struct, frozen=True):
     sentences: list[str]
     chapter_starts: list[ChapterStartDTO]
     metadata: MetadataDTO
+    removed_sentences: int
 
 
 class QualityReportDTO(msgspec.Struct, frozen=True):
@@ -108,9 +109,17 @@ def extract_file(path: str, language: str) -> list[str]:
     return list(extract_text(Path(path), language).sentences)
 
 
-def extract_book(path: str, language: str) -> ExtractedDTO:
-    """Sentences, chapter starts and metadata of a .txt or .epub file in the (Pyodide) filesystem."""
-    extracted = extract_text(Path(path), language)
+def extract_book(path: str, language: str, *, auto_clean: bool = True) -> ExtractedDTO:
+    """Sentences, chapter starts and metadata of a .txt or .epub file in the (Pyodide) filesystem.
+
+    With auto_clean, also reports how many sentences of boilerplate were removed.
+    """
+    book = Path(path)
+    extracted = extract_text(book, language, auto_clean=auto_clean)
+    removed = 0
+    if auto_clean:
+        untrimmed = extract_text(book, language, auto_clean=False)
+        removed = len(untrimmed.sentences) - len(extracted.sentences)
     metadata = extracted.metadata
     cover_media_type, cover_base64 = encode_cover(metadata.cover)
     return ExtractedDTO(
@@ -129,6 +138,7 @@ def extract_book(path: str, language: str) -> ExtractedDTO:
             cover_media_type=cover_media_type,
             cover_base64=cover_base64,
         ),
+        removed_sentences=removed,
     )
 
 

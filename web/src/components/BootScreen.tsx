@@ -1,6 +1,8 @@
 import { RefreshCw } from "lucide-react";
 import type { Progress } from "../engine/protocol";
+import { friendlyError } from "../state/errors";
 import { ProgressBar } from "./ProgressBar";
+import { BUTTON_PRIMARY } from "./ui";
 
 interface BootScreenProps {
   progress: Progress;
@@ -15,24 +17,20 @@ export function BootScreen({ progress, error, onRetry }: BootScreenProps) {
       <div className="w-full max-w-md space-y-4">
         {error === null ? (
           <>
-            <ProgressBar label={progress.label} percent={progress.percent} />
-            <p className="text-xs text-slate-500">
-              The first visit downloads the Python runtime (about 30 MB). Later
-              visits load it from the browser cache.
+            <ProgressBar label={progress.detail} fraction={progress.fraction} />
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Getting ready. The first visit downloads the reading engine (about
+              30 MB). Later visits start much faster.
             </p>
           </>
         ) : (
           <div role="alert" className="space-y-3 text-center">
             <p className="text-sm font-medium">Loading failed.</p>
-            <p className="break-words text-xs text-rose-600 dark:text-rose-400">
-              {error}
+            <p className="break-words text-xs text-rose-700 dark:text-rose-400">
+              {friendlyError(error)}
             </p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-            >
-              <RefreshCw className="h-4 w-4" />
+            <button type="button" onClick={onRetry} className={BUTTON_PRIMARY}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Try again
             </button>
           </div>
