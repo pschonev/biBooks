@@ -11,8 +11,13 @@ def read_txt(path: Path) -> RawBook:
     return RawBook(tuple(Paragraph(p) for p in paragraphs))
 
 
-def extract_text(path: Path, language: str) -> ExtractedText:
-    """Read a .txt or .epub file: trimmed sentences in reading order, chapter starts and metadata."""
+def extract_text(
+    path: Path, language: str, *, auto_clean: bool = True
+) -> ExtractedText:
+    """Read a .txt or .epub file: sentences in reading order, chapter starts and metadata.
+
+    With auto_clean, Project Gutenberg boilerplate and contents lists are removed.
+    """
     suffix = path.suffix.lower()
     match suffix:
         case ".txt":
@@ -25,4 +30,4 @@ def extract_text(path: Path, language: str) -> ExtractedText:
         case _:
             msg = f"Unsupported file type {suffix!r} for {path}; use .txt or .epub"
             raise ValueError(msg)
-    return build_extracted(raw, language)
+    return build_extracted(raw, language, auto_clean=auto_clean)

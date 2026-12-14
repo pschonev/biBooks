@@ -1,8 +1,13 @@
 """JS-facing adapters over bibooks.web: JSON text in and out, bytes for files."""
 
-import msgspec
+import warnings
 
-from bibooks import web
+# Third-party packages (pysbd) trigger compile-time SyntaxWarnings on Python 3.14; they are not ours to fix.
+warnings.filterwarnings("ignore", category=SyntaxWarning)
+
+import msgspec  # noqa: E402
+
+from bibooks import web  # noqa: E402
 
 
 def _strings(raw):
@@ -29,8 +34,8 @@ def extract(path, language):
     return _text(web.extract_file(path, language))
 
 
-def extract_book(path, language):
-    return _text(web.extract_book(path, language))
+def extract_book(path, language, auto_clean):
+    return _text(web.extract_book(path, language, auto_clean=bool(auto_clean)))
 
 
 def clean(sentences_json, skip_start, skip_end, drop_regex):
@@ -70,15 +75,8 @@ def summary(pairs_json):
     return _text(web.summary(_pairs(pairs_json)))
 
 
-def save_project(metadata_json, source_json, target_json, pairs_json, settings_json):
-    project = web.project_from_state(
-        msgspec.json.decode(metadata_json, type=web.ProjectMetadata),
-        msgspec.json.decode(source_json, type=web.ProjectSide),
-        msgspec.json.decode(target_json, type=web.ProjectSide),
-        _pairs(pairs_json),
-        msgspec.json.decode(settings_json, type=web.ProjectSettings),
-    )
-    return web.dump_project_json(project)
+def save_project(project_json):
+    return web.dump_project_json(msgspec.json.decode(project_json, type=web.ProjectFile))
 
 
 def open_project(project_bytes):

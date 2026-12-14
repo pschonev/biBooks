@@ -110,6 +110,24 @@ def test_extract_book_returns_sentences_and_metadata(
     assert extracted.sentences == ["Body one.", "Body two."]
     assert extracted.metadata.title == "Tiny"
     assert extracted.metadata.cover_base64 is None
+    assert extracted.removed_sentences == 0
+
+
+def test_extract_book_reports_removed_boilerplate_and_can_keep_it(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "book.txt"
+    path.write_text(
+        "Header junk\n\n*** START OF THE PROJECT GUTENBERG EBOOK T ***\n\n"
+        "Body one. Body two.\n\n*** END OF THE PROJECT GUTENBERG EBOOK T ***\n\nLicense.\n",
+        encoding="utf-8",
+    )
+    cleaned = web.extract_book(str(path), "en")
+    assert cleaned.sentences == ["Body one.", "Body two."]
+    raw = web.extract_book(str(path), "en", auto_clean=False)
+    assert raw.removed_sentences == 0
+    assert cleaned.removed_sentences == len(raw.sentences) - len(cleaned.sentences)
+    assert cleaned.removed_sentences >= 4
 
 
 def test_project_round_trips_through_web_wrappers(

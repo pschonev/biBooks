@@ -1,14 +1,23 @@
 import {
   type DataType,
   type FeatureExtractionPipeline,
+  ModelRegistry,
   type ProgressInfo,
   env,
   pipeline,
 } from "@huggingface/transformers";
 import bootstrapPy from "./bootstrap.py?raw";
+import type { ProjectFile } from "../state/project";
 import type {
+  AlignOutput,
+  BatchTiming,
   BookRequest,
   Device,
+  DeviceSpeed,
+  EmbeddingDevice,
+  EngineStatus,
+  ExtractedBook,
+  OverlapEstimate,
   Pair,
   Progress,
   ProgressKind,
@@ -16,14 +25,25 @@ import type {
   RequestEnvelope,
   Results,
   RuntimeManifest,
+  SpeedResult,
+  SpeedSamples,
   WorkerMessage,
 } from "./protocol";
+import {
+  EMBED_BATCH_SIZE,
+  lengthOrder,
+  passageCost,
+  speedSamples,
+} from "./sampling";
 
 interface PyodideInstance {
   loadPackage(packages: string | string[]): Promise<void>;
   runPythonAsync(code: string): Promise<unknown>;
   globals: { get(key: string): unknown };
-  FS: { writeFile(path: string, data: Uint8Array): void };
+  FS: {
+    writeFile(path: string, data: Uint8Array): void;
+    unlink(path: string): void;
+  };
 }
 
 interface PyodideModule {
@@ -40,13 +60,26 @@ interface PyBytesProxy {
   destroy(): void;
 }
 
-type PyCallable = (...args: unknown[]) => unknown;
+interface DeviceChoice {
+  device: Device;
+  autoDevice: EmbeddingDevice;
+}
 
-type EmbeddingDevice = "webgpu" | "wasm";
+interface BatchReport {
+  done: number;
+  total: number;
+  fraction: number;
+  etaSeconds: number | null;
+}
+
+type PyCallable = (...args: unknown[]) => unknown;
 
 env.allowLocalModels = false;
 
-const EMBED_BATCH_SIZE = 64;
+const SPEED_WARMUP_SIZE = 8;
+const MIN_ETA_ELAPSED_SECONDS = 3;
+const RESERVED_CORES = 2;
+const MAX_THREADS = 12;
 const MODEL_DTYPES: readonly DataType[] = [
   "auto",
   "fp32",
@@ -68,12 +101,24 @@ const PYODIDE_BROWSER_PACKAGES = [
 ];
 const PYSBD_REQUIREMENT = "pysbd==0.3.4";
 const WHEEL_DIRECTORY = "/tmp";
+const WEBGPU_UNAVAILABLE =
+  "The graphics card option is not available in this browser. Choose Automatic or Processor instead.";
+
+function chooseThreads(): number {
+  if (!self.crossOriginIsolated) return 1;
+  const cores = navigator.hardwareConcurrency - RESERVED_CORES;
+  return Math.min(MAX_THREADS, Math.max(1, cores || 1));
+}
+
+const THREADS = chooseThreads();
 
 let pyodide: PyodideInstance | null = null;
 let bootPromise: Promise<void> | null = null;
 let manifest: RuntimeManifest | null = null;
 let extractor: FeatureExtractionPipeline | null = null;
 let extractorDevice: EmbeddingDevice | null = null;
+let webGpuProbe: Promise<boolean> | null = null;
+let threadsConfigured = false;
 let uploadCounter = 0;
 const pyFunctions = new Map<string, PyCallable>();
 
@@ -83,11 +128,18 @@ function post(message: WorkerMessage, transfer: Transferable[] = []): void {
 
 function report(
   kind: ProgressKind,
-  label: string,
-  percent: number,
-  etaSeconds: number | null = null,
+  detail: string,
+  fraction: number | null,
+  extra: Partial<Pick<Progress, "done" | "total" | "etaSeconds">> = {},
 ): void {
-  const progress: Progress = { kind, label, percent, etaSeconds };
+  const progress: Progress = {
+    kind,
+    detail,
+    fraction,
+    done: extra.done ?? 0,
+    total: extra.total ?? 0,
+    etaSeconds: extra.etaSeconds ?? null,
+  };
   post({ type: "progress", progress });
 }
 
@@ -181,7 +233,7 @@ async function installWheel(py: PyodideInstance, url: string): Promise<void> {
 }
 
 async function boot(baseUrl: string): Promise<void> {
-  report("boot", "Fetching runtime manifest", 3);
+  report("boot", "Fetching the runtime manifest", 0.03);
   const res = await fetch(new URL("runtime-manifest.json", baseUrl));
   if (!res.ok) {
     throw new Error(`Failed to load runtime-manifest.json (HTTP ${res.status})`);
@@ -191,29 +243,29 @@ async function boot(baseUrl: string): Promise<void> {
   const indexURL = `https://cdn.jsdelivr.net/pyodide/v${loaded.pyodideVersion}/full/`;
   installPyodideFetchCache(indexURL, `bibooks-pyodide-v${loaded.pyodideVersion}`);
 
-  report("boot", "Loading the Python runtime", 10);
+  report("boot", "Loading the reading engine", 0.1);
   const module = (await import(
     /* @vite-ignore */ `${indexURL}pyodide.mjs`
   )) as PyodideModule;
   const py = await module.loadPyodide({ indexURL });
 
-  report("boot", "Loading numpy, jinja2, beautifulsoup4", 35);
+  report("boot", "Loading the text tools", 0.35);
   await py.loadPackage(PYODIDE_BROWSER_PACKAGES);
 
-  report("boot", "Installing the alignment library", 55);
+  report("boot", "Installing the matching tool", 0.55);
   await installWheel(py, new URL(loaded.vecalignWheel, baseUrl).href);
 
-  report("boot", "Installing the sentence splitter", 70);
+  report("boot", "Installing the sentence splitter", 0.7);
   await py.runPythonAsync(
     `import micropip\nawait micropip.install(${JSON.stringify(PYSBD_REQUIREMENT)})`,
   );
 
-  report("boot", "Installing biBooks", 85);
+  report("boot", "Installing biBooks", 0.85);
   await installWheel(py, new URL(loaded.bibooksWheel, baseUrl).href);
 
   await py.runPythonAsync(bootstrapPy);
   pyodide = py;
-  report("boot", "Ready", 100);
+  report("boot", "Ready", 1);
 }
 
 async function ensureBooted(): Promise<void> {
@@ -225,7 +277,7 @@ interface GpuNavigator {
   gpu?: { requestAdapter(): Promise<object | null> };
 }
 
-async function hasWebGpuAdapter(): Promise<boolean> {
+async function probeWebGpu(): Promise<boolean> {
   const { gpu } = navigator as Navigator & GpuNavigator;
   if (gpu === undefined) return false;
   try {
@@ -235,9 +287,17 @@ async function hasWebGpuAdapter(): Promise<boolean> {
   }
 }
 
-async function pickDevice(device: Device): Promise<EmbeddingDevice> {
-  if (device !== "auto") return device;
-  return (await hasWebGpuAdapter()) ? "webgpu" : "wasm";
+function hasWebGpuAdapter(): Promise<boolean> {
+  webGpuProbe ??= probeWebGpu();
+  return webGpuProbe;
+}
+
+async function resolveDevice(choice: DeviceChoice): Promise<EmbeddingDevice> {
+  const wanted = choice.device === "auto" ? choice.autoDevice : choice.device;
+  if (wanted === "wasm") return "wasm";
+  if (await hasWebGpuAdapter()) return "webgpu";
+  if (choice.device === "webgpu") throw new Error(WEBGPU_UNAVAILABLE);
+  return "wasm";
 }
 
 function parseDtype(value: string): DataType {
@@ -250,17 +310,24 @@ function parseDtype(value: string): DataType {
 
 function reportDownload(info: ProgressInfo): void {
   if (info.status !== "progress_total") return;
-  report(
-    "model",
-    `Downloading the embedding model (${(info.loaded / 1e6).toFixed(0)} of ${(info.total / 1e6).toFixed(0)} MB)`,
-    info.progress,
-  );
+  report("model", "Downloading the language model", info.progress / 100, {
+    done: info.loaded,
+    total: info.total,
+  });
+}
+
+function configureThreads(): void {
+  if (threadsConfigured) return;
+  const wasm = env.backends.onnx.wasm;
+  if (wasm !== undefined) wasm.numThreads = THREADS;
+  threadsConfigured = true;
 }
 
 function createExtractor(
   loaded: RuntimeManifest,
   device: EmbeddingDevice,
 ): Promise<FeatureExtractionPipeline> {
+  configureThreads();
   return pipeline("feature-extraction", loaded.model.name, {
     dtype: parseDtype(loaded.model.dtype),
     device,
@@ -268,37 +335,76 @@ function createExtractor(
   });
 }
 
-async function ensureExtractor(device: Device): Promise<FeatureExtractionPipeline> {
-  if (manifest === null) throw new Error("Runtime manifest is not loaded");
-  if (extractor !== null && (device === "auto" || extractorDevice === device)) {
-    return extractor;
-  }
-  const wanted = await pickDevice(device);
-  report("model", "Loading the embedding model", 0);
+async function releaseExtractor(): Promise<void> {
+  const old = extractor;
+  extractor = null;
+  extractorDevice = null;
+  if (old !== null) await old.dispose();
+}
+
+async function loadExtractor(
+  loaded: RuntimeManifest,
+  wanted: EmbeddingDevice,
+  choice: DeviceChoice,
+): Promise<void> {
   try {
-    extractor = await createExtractor(manifest, wanted);
+    extractor = await createExtractor(loaded, wanted);
     extractorDevice = wanted;
   } catch (err) {
-    if (device !== "auto" || wanted !== "webgpu") throw err;
-    report("model", "WebGPU unavailable, using CPU", 0);
-    extractor = await createExtractor(manifest, "wasm");
+    if (choice.device !== "auto" || wanted !== "webgpu") throw err;
+    report("model", "The graphics card did not work, using the processor", null);
+    extractor = await createExtractor(loaded, "wasm");
     extractorDevice = "wasm";
   }
+}
+
+async function ensureExtractor(
+  choice: DeviceChoice,
+): Promise<FeatureExtractionPipeline> {
+  if (manifest === null) throw new Error("Runtime manifest is not loaded");
+  const wanted = await resolveDevice(choice);
+  if (extractor !== null && extractorDevice === wanted) return extractor;
+  await releaseExtractor();
+  report("model", "Loading the language model", null);
+  await loadExtractor(manifest, wanted, choice);
+  if (extractor === null) throw new Error("The language model did not load");
   return extractor;
 }
 
-function formatEta(seconds: number): string {
-  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} s`;
-  return `${Math.round(seconds / 60)} min`;
+async function isModelCached(): Promise<boolean> {
+  if (extractor !== null) return true;
+  if (manifest === null) return false;
+  try {
+    return await ModelRegistry.is_cached(manifest.model.name, {
+      dtype: parseDtype(manifest.model.dtype),
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function postStatus(): Promise<void> {
+  const status: EngineStatus = {
+    threads: THREADS,
+    isolated: self.crossOriginIsolated,
+    webgpu: await hasWebGpuAdapter(),
+    modelCached: await isModelCached(),
+    modelDevice: extractorDevice,
+  };
+  post({ type: "status", status });
 }
 
 async function embedAll(
   texts: string[],
   model: FeatureExtractionPipeline,
+  onBatch: (batch: BatchReport) => void,
 ): Promise<{ vectors: Float32Array; dim: number }> {
-  const order = texts.map((_, i) => i).sort((a, b) => texts[a].length - texts[b].length);
+  const order = lengthOrder(texts);
+  const costs = texts.map(passageCost);
+  const totalCost = costs.reduce((sum, cost) => sum + cost, 0);
   let vectors = new Float32Array(0);
   let dim = 0;
+  let doneCost = 0;
   const started = performance.now();
   for (let start = 0; start < order.length; start += EMBED_BATCH_SIZE) {
     const indices = order.slice(start, start + EMBED_BATCH_SIZE);
@@ -316,33 +422,56 @@ async function embedAll(
     }
     indices.forEach((textIndex, row) => {
       vectors.set(rows.subarray(row * dim, (row + 1) * dim), textIndex * dim);
+      doneCost += costs[textIndex];
     });
-    const done = start + indices.length;
+    const fraction = doneCost / totalCost;
     const elapsed = (performance.now() - started) / 1000;
-    const eta = (elapsed / done) * (texts.length - done);
-    report(
-      "embed",
-      `Embedding ${done.toLocaleString()} of ${texts.length.toLocaleString()} passages, about ${formatEta(eta)} left`,
-      (100 * done) / texts.length,
-      eta,
-    );
+    onBatch({
+      done: start + indices.length,
+      total: texts.length,
+      fraction,
+      etaSeconds:
+        elapsed >= MIN_ETA_ELAPSED_SECONDS && fraction > 0
+          ? (elapsed * (1 - fraction)) / fraction
+          : null,
+    });
   }
   return { vectors, dim };
+}
+
+function estimate(
+  source: string[],
+  target: string[],
+  maxSize: number,
+): OverlapEstimate {
+  const overlaps = callPyJson<string[]>(
+    "overlaps",
+    JSON.stringify(source),
+    JSON.stringify(target),
+    maxSize,
+  );
+  return { count: overlaps.length, speed: speedSamples(overlaps) };
 }
 
 async function align(
   source: string[],
   target: string[],
   maxSize: number,
-  device: Device,
-): Promise<Pair[]> {
+  choice: DeviceChoice,
+): Promise<AlignOutput> {
+  report("prepare", "Preparing the sentences", null);
   const sourceJson = JSON.stringify(source);
   const targetJson = JSON.stringify(target);
   const overlaps = callPyJson<string[]>("overlaps", sourceJson, targetJson, maxSize);
-  const model = await ensureExtractor(device);
-  const { vectors, dim } = await embedAll(overlaps, model);
-  report("align", "Aligning sentences", 100);
-  return callPyJson<Pair[]>(
+  const model = await ensureExtractor(choice);
+  await postStatus();
+  const embedStarted = performance.now();
+  const { vectors, dim } = await embedAll(overlaps, model, (batch) =>
+    report("embed", "Analysing sentences", batch.fraction, batch),
+  );
+  const embedSeconds = (performance.now() - embedStarted) / 1000;
+  report("match", "Matching sentences", null);
+  const pairs = callPyJson<Pair[]>(
     "align",
     sourceJson,
     targetJson,
@@ -351,14 +480,82 @@ async function align(
     dim,
     maxSize,
   );
+  return {
+    pairs,
+    passages: overlaps.length,
+    embedSeconds,
+    device: extractorDevice ?? "wasm",
+  };
 }
 
-function extract(bytes: Uint8Array, filename: string, language: string): string[] {
+async function loadModel(choice: DeviceChoice): Promise<null> {
+  await ensureExtractor(choice);
+  await postStatus();
+  return null;
+}
+
+function deviceName(device: EmbeddingDevice): string {
+  return device === "wasm" ? "processor" : "graphics card";
+}
+
+async function measureDevice(
+  device: EmbeddingDevice,
+  speed: SpeedSamples,
+): Promise<DeviceSpeed> {
+  const model = await ensureExtractor({ device, autoDevice: device });
+  const detail = `Testing the ${deviceName(device)}`;
+  const options = { pooling: "mean", normalize: true } as const;
+  report("speed", detail, null);
+  await model(speed.samples[0].texts.slice(0, SPEED_WARMUP_SIZE), options);
+  const timings: BatchTiming[] = [];
+  for (const [done, sample] of speed.samples.entries()) {
+    const started = performance.now();
+    await model(sample.texts, options);
+    timings.push({
+      position: sample.position,
+      size: sample.texts.length,
+      seconds: (performance.now() - started) / 1000,
+    });
+    report("speed", detail, (done + 1) / speed.samples.length);
+  }
+  return { passages: speed.passages, timings };
+}
+
+async function measureWebGpu(speed: SpeedSamples): Promise<DeviceSpeed | null> {
+  if (!(await hasWebGpuAdapter())) return null;
+  try {
+    return await measureDevice("webgpu", speed);
+  } catch {
+    return null;
+  }
+}
+
+async function speedTest(speed: SpeedSamples): Promise<SpeedResult> {
+  if (speed.samples.length === 0) {
+    throw new Error("There is nothing to test the speed with");
+  }
+  const webgpu = await measureWebGpu(speed);
+  const wasm = await measureDevice("wasm", speed);
+  await postStatus();
+  return { wasm, webgpu, threads: THREADS };
+}
+
+function extractBook(
+  bytes: Uint8Array,
+  filename: string,
+  language: string,
+  autoClean: boolean,
+): ExtractedBook {
   const dot = filename.lastIndexOf(".");
   const extension = dot >= 0 ? filename.slice(dot).toLowerCase() : "";
+  const py = requirePyodide();
   const path = `${WHEEL_DIRECTORY}/upload-${uploadCounter++}${extension}`;
-  requirePyodide().FS.writeFile(path, bytes);
-  return callPyJson<string[]>("extract", path, language);
+  py.FS.writeFile(path, bytes);
+  try {
+    return callPyJson<ExtractedBook>("extract_book", path, language, autoClean);
+  } finally {
+    py.FS.unlink(path);
+  }
 }
 
 function buildEpub(
@@ -374,6 +571,14 @@ function buildEpub(
   );
 }
 
+function saveProject(project: ProjectFile): Uint8Array<ArrayBuffer> {
+  return callPyBytes("save_project", JSON.stringify(project));
+}
+
+function openProject(bytes: Uint8Array): ProjectFile {
+  return callPyJson<ProjectFile>("open_project", bytes);
+}
+
 interface Handled {
   data: Results[keyof Results];
   transfer: Transferable[];
@@ -383,36 +588,40 @@ async function handle(request: Request): Promise<Handled> {
   if (request.method === "boot") {
     bootPromise ??= boot(request.baseUrl);
     await bootPromise;
+    await postStatus();
     return { data: null, transfer: [] };
   }
   await ensureBooted();
   switch (request.method) {
-    case "extract":
+    case "extractBook":
       return {
-        data: extract(request.bytes, request.filename, request.language),
-        transfer: [],
-      };
-    case "clean":
-      return {
-        data: callPyJson<string[]>(
-          "clean",
-          JSON.stringify(request.sentences),
-          request.skipStart,
-          request.skipEnd,
-          request.dropRegex,
+        data: extractBook(
+          request.bytes,
+          request.filename,
+          request.language,
+          request.autoClean,
         ),
         transfer: [],
       };
-    case "align":
+    case "estimate":
       return {
-        data: await align(
-          request.source,
-          request.target,
-          request.maxSize,
-          request.device,
-        ),
+        data: estimate(request.source, request.target, request.maxSize),
         transfer: [],
       };
+    case "loadModel":
+      return { data: await loadModel(request), transfer: [] };
+    case "speedTest":
+      return { data: await speedTest(request.speed), transfer: [] };
+    case "align": {
+      const output = await align(
+        request.source,
+        request.target,
+        request.maxSize,
+        request,
+      );
+      await postStatus();
+      return { data: output, transfer: [] };
+    }
     case "buildEpub": {
       const data = buildEpub(
         request.pairs,
@@ -425,6 +634,12 @@ async function handle(request: Request): Promise<Handled> {
       const data = callPyBytes("alignment_json", JSON.stringify(request.pairs));
       return { data, transfer: [data.buffer] };
     }
+    case "saveProject": {
+      const data = saveProject(request.project);
+      return { data, transfer: [data.buffer] };
+    }
+    case "openProject":
+      return { data: openProject(request.bytes), transfer: [] };
   }
 }
 

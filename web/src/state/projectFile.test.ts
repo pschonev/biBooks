@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import type { AlignOutput, ExtractedBook } from "../engine/protocol";
+import { moveToPrevious } from "./alignment";
+import {
+  type AppState,
+  appReducer,
+  createInitialState,
+  stepBlocker,
+} from "./app";
+import { deleteSentences, markChapter } from "./cleanup";
+import { checkCoverFile, coverMediaType } from "./details";
+import { toProjectFile } from "./projectFile";
+import { restoreProject } from "./restore";
+
+const BOOK: ExtractedBook = {
+  sentences: ["One.", "Two.", "Three.", "Four."],
+  chapter_starts: [{ sentence_index: 0, title: "Start" }],
+  removed_sentences: 0,
+  metadata: {
+    title: "Tiny Book",
+    author: "A. Writer",
+    language: "en",
+    date: "1892-10-14",
+    publisher: "Press",
+    description: "About things.",
+    cover_media_type: "image/png",
+    cover_base64: "AAAA",
+  },
+};
+
+const OUTPUT: AlignOutput = {
+  pairs: [
+    {
+      source_indices: [0],
+      target_indices: [0, 1],
+      source_text: "",
+      target_text: "",
+      score: 0.2,
+      source_display: null,
+    },
+    {
+      source_indices: [1, 2],
+      target_indices: [2],
+      source_text: "",
+      target_text: "",
+      score: 0.4,
+      source_display: null,
+    },
+    {
+      source_indices: [3],
+      target_indices: [],
+      source_text: "",
+      target_text: "",
+      score: 0,
+      source_display: null,
+    },
+  ],
+  passages: 100,
+  embedSeconds: 5,
+  device: "wasm",
+};
+
+function aligned(): AppState {
+  let state = createInitialState("de");
+  state = appReducer(state, { type: "readDone", side: "source", book: BOOK });
+  state = appReducer(state, {
+    type: "readDone",
+    side: "target",
+    book: {
+      ...BOOK,
+      sentences: ["Eins.", "Zwei.", "Drei."],
+      metadata: { ...BOOK.metadata, language: "de", cover_base64: null, cover_media_type: null },
+    },
+  });
+  return appReducer(state, { type: "alignDone", output: OUTPUT });
+}
+
+describe("project file", () => {
+  it("uses the field names of project.py", () => {
+    const file = toProjectFile(aligned());
+    expect(Object.keys(file).sort()).toEqual(
+      ["alignment", "metadata", "settings", "source", "target", "version"],
+    );
+    expect(Object.keys(file.metadata).sort()).toEqual([
+      "author",
+      "cover_base64",
+      "cover_media_type",
+      "description",
+      "publisher",
+      "source_language",
+      "target_language",
+      "title",
+      "year",
+    ]);
+    expect(Object.keys(file.source).sort()).toEqual([
+      "chapter_starts",
+      "cleanup",
+      "file_name",
+      "language",
+      "original_text",
+      "sentences",
+    ]);
+    expect(Object.keys(file.alignment[0]).sort()).toEqual([
+      "manual",
+      "score",
+      "source",
+      "target",
+    ]);
+    expect(Object.keys(file.settings).sort()).toEqual([
+      "chapter_regex",
+      "layout",
+      "max_alignment_size",
+    ]);
+  });
+
+  it("prefills the metadata from the source book, with the year only", () => {
+    const { metadata } = toProjectFile(aligned());
+    expect(metadata.title).toBe("Tiny Book");
+    expect(metadata.author).toBe("A. Writer");
+    expect(metadata.year).toBe("1892");
+    expect(metadata.cover_media_type).toBe("image/png");
+    expect(metadata.source_language).toBe("en");
+    expect(metadata.target_language).toBe("de");
+  });
+
+  it("round-trips cleanup steps, manual pairs and the cover", () => {
+    let state = aligned();
+    const edited = markChapter(state.source.history.present, 2, "Chapter Two");
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: edited } });
+    state = appReducer(state, { type: "alignDone", output: OUTPUT });
+    const pairs = state.alignment?.present ?? [];
+    state = appReducer(state, {
+      type: "alignEdit",
+      action: { type: "commit", next: moveToPrevious(pairs, 1, "source") },
+    });
+    state = appReducer(state, { type: "setDetails", edits: { title: "Mein Buch", year: "" } });
+    state = appReducer(state, { type: "setLayout", layout: "side-by-side" });
+
+    const file = toProjectFile(state);
+    expect(file.source.cleanup).toEqual([{ type: "mark_chapter", index: 2, title: "Chapter Two" }]);
+    expect(file.alignment.some((p) => p.manual)).toBe(true);
+    expect(file.metadata.year).toBeNull();
+
+    const restored = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: structuredClone(file),
+    });
+    expect(restored.step).toBe("review");
+    expect(toProjectFile(restored)).toEqual(file);
+    expect(restored.source.history.present.cleanup).toEqual(file.source.cleanup);
+    expect(restored.alignment?.present).toEqual(file.alignment);
+    expect(restored.settings.layout).toBe("side-by-side");
+    expect(restored.cover).toEqual({ kind: "file", image: { mediaType: "image/png", base64: "AAAA" } });
+  });
+
+  it("opens a project without an alignment at the clean-up step", () => {
+    const file = toProjectFile(aligned());
+    const restored = restoreProject({ ...file, alignment: [] });
+    expect(restored.alignment).toBeNull();
+    const state = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: { ...file, alignment: [] },
+    });
+    expect(state.step).toBe("cleanup");
+    expect(state.alignment).toBeNull();
+  });
+
+  it("clears the alignment when the text changes", () => {
+    let state = aligned();
+    expect(state.alignment).not.toBeNull();
+    const next = deleteSentences(state.source.history.present, [3]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next } });
+    expect(state.alignment).toBeNull();
+    expect(state.align.status).toBe("idle");
+  });
+
+  it("keeps the alignment when only chapters change", () => {
+    let state = aligned();
+    const next = markChapter(state.source.history.present, 1, "Next");
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next } });
+    expect(state.alignment).not.toBeNull();
+  });
+
+  it("requires a title before the book details step can continue", () => {
+    let state = aligned();
+    expect(stepBlocker(state, "details")).toBeNull();
+    state = appReducer(state, { type: "setDetails", edits: { title: "  " } });
+    expect(stepBlocker(state, "details")).toBe("Give the book a title");
+  });
+});
+
+describe("cover files", () => {
+  it("accepts the four image types and rejects the rest", () => {
+    expect(checkCoverFile({ name: "a.png", type: "image/png", size: 10 })).toBeNull();
+    expect(checkCoverFile({ name: "a.webp", type: "", size: 10 })).toBeNull();
+    expect(checkCoverFile({ name: "a.pdf", type: "application/pdf", size: 10 })).toMatch(/JPEG/);
+    expect(checkCoverFile({ name: "a.png", type: "image/png", size: 6 * 1024 * 1024 })).toMatch(/5 MB/);
+    expect(coverMediaType({ name: "x.JPG", type: "" })).toBe("image/jpeg");
+  });
+});

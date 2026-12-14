@@ -1,167 +1,168 @@
-import { Download } from "lucide-react";
-import { useState } from "react";
-import { BookForm, type BookSettings } from "./components/BookForm";
+import { useEffect, useReducer, useState } from "react";
+import { AlignStep } from "./components/AlignStep";
 import { BootScreen } from "./components/BootScreen";
-import { PairsTable } from "./components/PairsTable";
-import { ProgressBar } from "./components/ProgressBar";
-import { TextPanel } from "./components/TextPanel";
+import { CleanupStep } from "./components/CleanupStep";
+import { EnginePanel } from "./components/EnginePanel";
+import { Footer } from "./components/Footer";
+import { Stepper } from "./components/Stepper";
+import { TextsStep } from "./components/TextsStep";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, MUTED } from "./components/ui";
 import { downloadBytes } from "./download";
 import type { Pair } from "./engine/protocol";
-import { useEngine } from "./engine/useEngine";
-import { useText } from "./useText";
+import { errorMessage, useEngine } from "./engine/useEngine";
+import {
+  STEP_ORDER,
+  appReducer,
+  createInitialState,
+  stepBlocker,
+  suggestMetadata,
+} from "./state/app";
+import { friendlyError } from "./state/errors";
+import { useJobs } from "./useJobs";
+import { useReader } from "./useReader";
 
-const DEFAULT_SETTINGS: BookSettings = {
-  title: "",
-  author: "Unknown",
-  chapterRegex: "",
-  layout: "vertical",
-  maxSize: 4,
-  device: "auto",
-};
 const EPUB_MIME_TYPE = "application/epub+zip";
 const JSON_MIME_TYPE = "application/json";
-const BUTTON =
-  "inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40";
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function fileStem(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
-}
+const UNTITLED = "Untitled";
+const UNKNOWN_AUTHOR = "Unknown";
 
 export default function App() {
-  const [attempt, setAttempt] = useState(0);
-  const engine = useEngine(attempt);
-  const source = useText(engine.client, "en");
-  const target = useText(engine.client, "de");
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [pairs, setPairs] = useState<Pair[] | null>(null);
-  const [aligning, setAligning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const engine = useEngine();
+  const [state, dispatch] = useReducer(
+    appReducer,
+    navigator.language,
+    createInitialState,
+  );
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  useReader(engine, "source", state.source, dispatch);
+  useReader(engine, "target", state.target, dispatch);
+  const jobs = useJobs(engine, state, dispatch, state.step === "align");
 
-  if (!engine.ready || engine.client === null) {
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [state.step]);
+
+  if (!engine.hasBooted || engine.client === null) {
     return (
-      <BootScreen
-        progress={engine.progress}
-        error={engine.error}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
+      <>
+        <BootScreen
+          progress={engine.progress}
+          error={engine.error}
+          onRetry={engine.restart}
+        />
+        <Footer />
+      </>
     );
   }
   const client = engine.client;
-  const defaultTitle = source.file === null ? "" : fileStem(source.file.name);
-  const title = settings.title.trim() === "" ? defaultTitle : settings.title.trim();
-  const canAlign =
-    !aligning && source.cleaned.length > 0 && target.cleaned.length > 0;
+  const suggestion = suggestMetadata(state.source);
+  const title = suggestion.title.trim() || UNTITLED;
 
-  const runAlign = async () => {
-    setAligning(true);
-    setError(null);
-    setPairs(null);
-    try {
-      setPairs(
-        await client.call({
-          method: "align",
-          source: source.cleaned,
-          target: target.cleaned,
-          maxSize: settings.maxSize,
-          device: settings.device,
-        }),
-      );
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setAligning(false);
-    }
-  };
-
-  const downloadEpub = async (aligned: Pair[]) => {
-    setError(null);
+  const downloadEpub = async (pairs: Pair[]) => {
+    setDownloadError(null);
     try {
       const bytes = await client.call({
         method: "buildEpub",
-        pairs: aligned,
-        sourceSentences: source.cleaned,
+        pairs,
+        sourceSentences: state.source.history.present.sentences,
         request: {
           title,
-          author: settings.author.trim() || "Unknown",
-          source_language: source.language,
-          target_language: target.language,
-          chapter_regex: settings.chapterRegex === "" ? null : settings.chapterRegex,
-          layout: settings.layout,
+          author: suggestion.author.trim() || UNKNOWN_AUTHOR,
+          source_language: state.source.language,
+          target_language: state.target.language,
+          chapter_regex: state.settings.chapter_regex,
+          layout: state.settings.layout,
+          chapter_starts: state.source.history.present.chapter_starts,
         },
       });
-      downloadBytes(bytes, `${title || "book"}.epub`, EPUB_MIME_TYPE);
+      downloadBytes(bytes, `${title}.epub`, EPUB_MIME_TYPE);
     } catch (err) {
-      setError(errorMessage(err));
+      setDownloadError(friendlyError(errorMessage(err)));
     }
   };
 
-  const downloadAlignment = async (aligned: Pair[]) => {
-    setError(null);
+  const downloadAlignment = async (pairs: Pair[]) => {
+    setDownloadError(null);
     try {
-      const bytes = await client.call({ method: "alignmentJson", pairs: aligned });
-      downloadBytes(bytes, `${title || "book"}.align.json`, JSON_MIME_TYPE);
+      const bytes = await client.call({ method: "alignmentJson", pairs });
+      downloadBytes(bytes, `${title}.align.json`, JSON_MIME_TYPE);
     } catch (err) {
-      setError(errorMessage(err));
+      setDownloadError(friendlyError(errorMessage(err)));
     }
   };
+
+  const index = STEP_ORDER.indexOf(state.step);
+  const previous = index > 0 ? STEP_ORDER[index - 1] : null;
+  const next = STEP_ORDER[index + 1];
+  const blocker = stepBlocker(state, state.step);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">biBooks</h1>
-        <p className="text-sm text-slate-500">
-          Align two texts of the same book and download a bilingual EPUB. Everything runs
-          in your browser; your files are never uploaded. Russian stress marks are only
-          available in the command-line tool.
-        </p>
+    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-5 sm:px-6">
+      <header className="mb-6 space-y-4">
+        <p className="text-xl font-semibold tracking-tight">biBooks</p>
+        <Stepper
+          state={state}
+          onGoto={(step) => dispatch({ type: "goto", step })}
+        />
       </header>
-      <div className="grid gap-4 md:grid-cols-2">
-        <TextPanel title="Source text" text={source} />
-        <TextPanel title="Target text" text={target} />
-      </div>
-      <BookForm
-        settings={settings}
-        titlePlaceholder={defaultTitle}
-        onChange={setSettings}
-      />
-      <div className="space-y-3">
-        <button type="button" disabled={!canAlign} onClick={() => void runAlign()} className={BUTTON}>
-          Align
-        </button>
-        {aligning && engine.progress.kind !== "boot" && (
-          <ProgressBar label={engine.progress.label} percent={engine.progress.percent} />
+      <main className="flex-1 space-y-6">
+        {state.step === "texts" && <TextsStep state={state} dispatch={dispatch} />}
+        {state.step === "cleanup" && (
+          <CleanupStep state={state} dispatch={dispatch} />
         )}
-        {error !== null && (
-          <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
-            {error}
-          </p>
+        {state.step === "align" && (
+          <AlignStep
+            state={state}
+            dispatch={dispatch}
+            engine={engine}
+            jobs={jobs}
+            onDownloadEpub={(pairs) => void downloadEpub(pairs)}
+            onDownloadAlignment={(pairs) => void downloadAlignment(pairs)}
+            downloadError={downloadError}
+          />
         )}
-      </div>
-      {pairs !== null && (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-medium">{pairs.length.toLocaleString()} aligned pairs</h2>
-            <button type="button" onClick={() => void downloadEpub(pairs)} className={BUTTON}>
-              <Download className="h-4 w-4" />
-              .epub
-            </button>
+        {state.step !== "align" && (
+          <EnginePanel
+            engine={engine}
+            jobs={jobs}
+            speed={state.speed}
+            device={state.device}
+            expanded={false}
+          />
+        )}
+        <nav
+          aria-label="Previous and next step"
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800"
+        >
+          <button
+            type="button"
+            disabled={previous === null || jobs.job === "align"}
+            onClick={() =>
+              previous !== null && dispatch({ type: "goto", step: previous })
+            }
+            className={BUTTON_SECONDARY}
+          >
+            Back
+          </button>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {blocker !== null && (
+              <p id="next-reason" className={`text-sm ${MUTED}`}>
+                {blocker}
+              </p>
+            )}
             <button
               type="button"
-              onClick={() => void downloadAlignment(pairs)}
-              className={BUTTON}
+              disabled={blocker !== null}
+              aria-describedby={blocker !== null ? "next-reason" : undefined}
+              onClick={() => dispatch({ type: "goto", step: next })}
+              className={BUTTON_PRIMARY}
             >
-              <Download className="h-4 w-4" />
-              .align.json
+              Next
             </button>
           </div>
-          <PairsTable pairs={pairs} />
-        </section>
-      )}
-    </main>
+        </nav>
+      </main>
+      <Footer />
+    </div>
   );
 }

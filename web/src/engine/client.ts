@@ -1,4 +1,5 @@
 import type {
+  EngineStatus,
   Method,
   Progress,
   Request,
@@ -12,22 +13,34 @@ interface Pending {
 }
 
 export type ProgressListener = (progress: Progress) => void;
+export type StatusListener = (status: EngineStatus) => void;
+
+const STOPPED_MESSAGE = "The engine was stopped";
 
 export class EngineClient {
   private worker: Worker;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private listeners = new Set<ProgressListener>();
+  private statusListeners = new Set<StatusListener>();
   private baseUrl = new URL(import.meta.env.BASE_URL, window.location.href).href;
 
   constructor() {
-    this.worker = new Worker(new URL("./worker.ts", import.meta.url), {
+    this.worker = this.spawn();
+  }
+
+  private spawn(): Worker {
+    const worker = new Worker(new URL("./worker.ts", import.meta.url), {
       type: "module",
     });
-    this.worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
+    worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const msg = event.data;
       if (msg.type === "progress") {
         for (const listener of this.listeners) listener(msg.progress);
+        return;
+      }
+      if (msg.type === "status") {
+        for (const listener of this.statusListeners) listener(msg.status);
         return;
       }
       const entry = this.pending.get(msg.id);
@@ -36,17 +49,29 @@ export class EngineClient {
       if (msg.type === "result") entry.resolve(msg.data);
       else entry.reject(new Error(msg.error));
     };
-    this.worker.onerror = (event: ErrorEvent) => {
-      const err = new Error(event.message || "Worker runtime error");
-      for (const entry of this.pending.values()) entry.reject(err);
-      this.pending.clear();
+    worker.onerror = (event: ErrorEvent) => {
+      this.rejectPending(new Error(event.message || "Worker runtime error"));
     };
+    return worker;
+  }
+
+  private rejectPending(err: Error): void {
+    const entries = [...this.pending.values()];
+    this.pending.clear();
+    for (const entry of entries) entry.reject(err);
   }
 
   subscribe(listener: ProgressListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  subscribeStatus(listener: StatusListener): () => void {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
     };
   }
 
@@ -68,9 +93,17 @@ export class EngineClient {
     return this.call({ method: "boot", baseUrl: this.baseUrl });
   }
 
+  restart(): Promise<null> {
+    this.worker.terminate();
+    this.rejectPending(new Error(STOPPED_MESSAGE));
+    this.worker = this.spawn();
+    return this.boot();
+  }
+
   dispose(): void {
     this.worker.terminate();
-    this.pending.clear();
+    this.rejectPending(new Error(STOPPED_MESSAGE));
     this.listeners.clear();
+    this.statusListeners.clear();
   }
 }

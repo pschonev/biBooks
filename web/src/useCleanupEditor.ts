@@ -1,0 +1,250 @@
+import { type Dispatch, useMemo, useState } from "react";
+import {
+  type AppAction,
+  type SideData,
+  type SideKey,
+} from "./state/app";
+import {
+  type Availability,
+  availability,
+  chapterTitleAt,
+  singleIndex,
+} from "./state/actions";
+import {
+  deleteSentences,
+  editSentence,
+  markChapter,
+  mergeSentences,
+  skipEnd,
+  skipStart,
+  splitEdited,
+  unmarkChapter,
+} from "./state/cleanup";
+import { canRedo, canUndo } from "./state/history";
+import type { SideState } from "./state/project";
+import { type SearchResult, findMatches } from "./state/search";
+import {
+  NO_SELECTION,
+  type Selection,
+  selectAll,
+  selectIndices,
+  sortedSelection,
+} from "./state/selection";
+
+export interface ChapterDraft {
+  index: number;
+  title: string;
+}
+
+export interface CleanupEditor {
+  side: SideState;
+  selection: Selection;
+  selected: number[];
+  editing: number | null;
+  chapterDraft: ChapterDraft | null;
+  query: string;
+  usePattern: boolean;
+  search: SearchResult;
+  matches: ReadonlySet<number>;
+  can: Availability;
+  undoable: boolean;
+  redoable: boolean;
+  error: string | null;
+  setSelection: (selection: Selection) => void;
+  setQuery: (query: string) => void;
+  setUsePattern: (value: boolean) => void;
+  selectMatches: () => void;
+  selectEverything: () => void;
+  deleteSelected: () => void;
+  deleteBefore: () => void;
+  deleteAfter: () => void;
+  startEdit: () => void;
+  startEditAt: (index: number) => void;
+  cancelEdit: () => void;
+  saveEdit: (text: string) => void;
+  splitEditing: (draft: string, cursor: number) => void;
+  merge: () => void;
+  startChapter: () => void;
+  cancelChapter: () => void;
+  setChapterTitle: (title: string) => void;
+  saveChapter: () => void;
+  unmark: () => void;
+  undo: () => void;
+  redo: () => void;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function nearestSelection(next: SideState, index: number): Selection {
+  if (next.sentences.length === 0) return NO_SELECTION;
+  return selectIndices([Math.min(index, next.sentences.length - 1)]);
+}
+
+export function useCleanupEditor(
+  sideKey: SideKey,
+  data: SideData,
+  dispatch: Dispatch<AppAction>,
+): CleanupEditor {
+  const side = data.history.present;
+  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [chapterDraft, setChapterDraft] = useState<ChapterDraft | null>(null);
+  const [query, setQuery] = useState("");
+  const [usePattern, setUsePattern] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selected = sortedSelection(selection);
+  const only = singleIndex(selected);
+  const search = useMemo(
+    () => findMatches(side.sentences, query, usePattern),
+    [side.sentences, query, usePattern],
+  );
+  const matches = useMemo(() => new Set(search.indices), [search]);
+
+  const commit = (
+    change: (current: SideState) => SideState,
+    afterSelection: (next: SideState) => Selection,
+  ): boolean => {
+    try {
+      const next = change(side);
+      setError(null);
+      if (next === side) return true;
+      dispatch({
+        type: "edit",
+        side: sideKey,
+        action: { type: "commit", next },
+      });
+      setSelection(afterSelection(next));
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  };
+
+  const history = (type: "undo" | "redo") => {
+    setEditing(null);
+    setChapterDraft(null);
+    setSelection(NO_SELECTION);
+    setError(null);
+    dispatch({ type: "edit", side: sideKey, action: { type } });
+  };
+
+  const keepSelection = (next: SideState): Selection =>
+    only === null ? NO_SELECTION : nearestSelection(next, only);
+
+  return {
+    side,
+    selection,
+    selected,
+    editing,
+    chapterDraft,
+    query,
+    usePattern,
+    search,
+    matches,
+    can: availability(side, selected),
+    undoable: canUndo(data.history),
+    redoable: canRedo(data.history),
+    error,
+    setSelection: (next) => {
+      setSelection(next);
+      setError(null);
+    },
+    setQuery,
+    setUsePattern,
+    selectMatches: () => setSelection(selectIndices(search.indices)),
+    selectEverything: () => setSelection(selectAll(side.sentences.length)),
+    deleteSelected: () => {
+      if (selected.length === 0) return;
+      commit(
+        (current) => deleteSentences(current, selected),
+        (next) => nearestSelection(next, selected[0]),
+      );
+    },
+    deleteBefore: () => {
+      if (only === null) return;
+      commit(
+        (current) => skipStart(current, only),
+        (next) => nearestSelection(next, 0),
+      );
+    },
+    deleteAfter: () => {
+      if (only === null) return;
+      commit(
+        (current) => skipEnd(current, current.sentences.length - 1 - only),
+        (next) => nearestSelection(next, next.sentences.length - 1),
+      );
+    },
+    startEdit: () => {
+      if (only === null) return;
+      setChapterDraft(null);
+      setEditing(only);
+    },
+    startEditAt: (index) => {
+      setChapterDraft(null);
+      setSelection(selectIndices([index]));
+      setEditing(index);
+    },
+    cancelEdit: () => setEditing(null),
+    saveEdit: (text) => {
+      if (editing === null) return;
+      const index = editing;
+      if (
+        commit(
+          (current) => editSentence(current, index, text),
+          () => selectIndices([index]),
+        )
+      ) {
+        setEditing(null);
+      }
+    },
+    splitEditing: (draft, cursor) => {
+      if (editing === null) return;
+      const index = editing;
+      if (
+        commit(
+          (current) => splitEdited(current, index, draft, cursor),
+          () => selectIndices([index]),
+        )
+      ) {
+        setEditing(null);
+      }
+    },
+    merge: () => {
+      if (only === null) return;
+      commit((current) => mergeSentences(current, only), keepSelection);
+    },
+    startChapter: () => {
+      if (only === null) return;
+      setEditing(null);
+      setChapterDraft({
+        index: only,
+        title: chapterTitleAt(side, only) ?? side.sentences[only],
+      });
+    },
+    cancelChapter: () => setChapterDraft(null),
+    setChapterTitle: (title) =>
+      setChapterDraft((draft) => (draft === null ? null : { ...draft, title })),
+    saveChapter: () => {
+      if (chapterDraft === null) return;
+      const { index, title } = chapterDraft;
+      if (
+        commit(
+          (current) => markChapter(current, index, title),
+          () => selectIndices([index]),
+        )
+      ) {
+        setChapterDraft(null);
+      }
+    },
+    unmark: () => {
+      if (only === null) return;
+      commit((current) => unmarkChapter(current, only), keepSelection);
+    },
+    undo: () => history("undo"),
+    redo: () => history("redo"),
+  };
+}

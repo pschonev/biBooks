@@ -1,55 +1,92 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EngineClient } from "./client";
-import type { Progress } from "./protocol";
+import type { EngineStatus, Progress } from "./protocol";
 
 const INITIAL_PROGRESS: Progress = {
   kind: "boot",
-  label: "Starting",
-  percent: 0,
+  fraction: 0,
+  done: 0,
+  total: 0,
   etaSeconds: null,
+  detail: "Starting",
+};
+const IDLE_PROGRESS: Progress = {
+  kind: "prepare",
+  fraction: null,
+  done: 0,
+  total: 0,
+  etaSeconds: null,
+  detail: "",
 };
 
 export interface Engine {
   client: EngineClient | null;
   ready: boolean;
+  hasBooted: boolean;
   progress: Progress;
+  status: EngineStatus | null;
   error: string | null;
+  restart: () => void;
+  clearProgress: () => void;
 }
 
-function errorMessage(err: unknown): string {
+export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function useEngine(attempt: number): Engine {
+export function useEngine(): Engine {
   const [client, setClient] = useState<EngineClient | null>(null);
   const [ready, setReady] = useState(false);
+  const [hasBooted, setHasBooted] = useState(false);
   const [progress, setProgress] = useState(INITIAL_PROGRESS);
+  const [status, setStatus] = useState<EngineStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const bootId = useRef(0);
 
-  useEffect(() => {
-    const created = new EngineClient();
-    let active = true;
-    setClient(created);
+  const track = useCallback((boot: Promise<null>) => {
+    bootId.current += 1;
+    const id = bootId.current;
     setReady(false);
     setError(null);
     setProgress(INITIAL_PROGRESS);
-    const unsubscribe = created.subscribe((p) => {
-      if (active) setProgress(p);
-    });
-    created
-      .boot()
+    setStatus(null);
+    boot
       .then(() => {
-        if (active) setReady(true);
+        if (bootId.current !== id) return;
+        setReady(true);
+        setHasBooted(true);
       })
       .catch((err: unknown) => {
-        if (active) setError(errorMessage(err));
+        if (bootId.current === id) setError(errorMessage(err));
       });
+  }, []);
+
+  useEffect(() => {
+    const created = new EngineClient();
+    setClient(created);
+    const stops = [created.subscribe(setProgress), created.subscribeStatus(setStatus)];
+    track(created.boot());
     return () => {
-      active = false;
-      unsubscribe();
+      bootId.current += 1;
+      for (const stop of stops) stop();
       created.dispose();
     };
-  }, [attempt]);
+  }, [track]);
 
-  return { client, ready, progress, error };
+  const restart = useCallback(() => {
+    if (client !== null) track(client.restart());
+  }, [client, track]);
+
+  const clearProgress = useCallback(() => setProgress(IDLE_PROGRESS), []);
+
+  return {
+    clearProgress,
+    client,
+    ready,
+    hasBooted,
+    progress,
+    status,
+    error,
+    restart,
+  };
 }

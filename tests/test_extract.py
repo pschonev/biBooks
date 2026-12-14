@@ -168,6 +168,44 @@ def test_txt_gutenberg_boilerplate_is_trimmed(tmp_path: Path) -> None:
     assert extracted.metadata.title is None
 
 
+def test_txt_without_auto_clean_keeps_gutenberg_text(tmp_path: Path) -> None:
+    path = tmp_path / "book.txt"
+    path.write_text(
+        f"Header junk\n\n{START}\n\nBody one. Body two.\n\n{END}\n\nLicense text.\n",
+        encoding="utf-8",
+    )
+    extracted = extract_text(path, "en", auto_clean=False)
+    sentences = extracted.sentences
+    assert sentences[0] == "Header junk"
+    assert sentences[-1] == "License text."
+    assert any("START OF THE PROJECT GUTENBERG" in s for s in sentences)
+    assert any("END OF THE PROJECT GUTENBERG" in s for s in sentences)
+    assert "Body one." in sentences
+
+
+def test_txt_without_auto_clean_keeps_contents_block(tmp_path: Path) -> None:
+    blocks = [
+        "Title",
+        "Contents.",
+        "Chapter I",
+        "Chapter II",
+        "Chapter I",
+        "Body of one. More body.",
+        "Chapter II",
+        "Body of two.",
+    ]
+    path = tmp_path / "book.txt"
+    path.write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+    sentences = extract_text(path, "en", auto_clean=False).sentences
+    assert sentences[:5] == (
+        "Title",
+        "Contents.",
+        "Chapter I",
+        "Chapter II",
+        "Chapter I",
+    )
+
+
 def test_txt_contents_block_is_dropped_when_titles_repeat(tmp_path: Path) -> None:
     blocks = [
         "Title",
