@@ -1,0 +1,77 @@
+[project]
+name = "bibooks"
+version = "0.2.0"
+description = "Create bilingual e-books from two parallel texts."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "Philipp Schoneville" }]
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.14",
+    "cappa>=0.33",
+    "huggingface-hub>=1.0",
+    "jinja2>=3.1",
+    "msgspec>=0.20",
+    "numpy>=2.0",
+    "onnxruntime>=1.20",
+    "pysbd>=0.3.4",
+    "tokenizers>=0.21",
+    "tqdm>=4.67",
+    "vecalign @ git+https://github.com/thompsonb/vecalign.git@f37262758955133d0c9ef1fdff45eba25842a62c",
+]
+
+[project.optional-dependencies]
+torch = ["sentence-transformers>=5.0"]
+russian = ["udar>=0.1.10", "setuptools<81"]
+
+[project.scripts]
+bibooks = "bibooks.cli:main"
+
+[dependency-groups]
+dev = [
+    "commitizen>=4.0",
+    "poethepoet>=0.30",
+    "pyrefly>=0.40",
+    "pytest>=8.0",
+    "ruff>=0.14",
+    "types-tqdm>=4.67",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["D", "ANN", "PLR", "E501", "G004", "TRY003", "EM101", "S311", "C901", "RET505", "COM812", "CPY001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "INP001"]
+"scripts/**" = ["INP001", "S603", "S607"]
+"web/**" = ["INP001"]
+
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+python-version = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: downloads models or runs real embedding inference"]
+addopts = "-m 'not slow'"
+filterwarnings = ["ignore:hfst-tokenize not found:ImportWarning"]
+
+[tool.poe.tasks]
+fmt = "ruff format ."
+lint = "ruff check ."
+typecheck = "pyrefly check"
+test = "pytest"
+check = ["fmt", "lint", "typecheck", "test"]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+tag_format = "v$version"

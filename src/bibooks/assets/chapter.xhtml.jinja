@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">
+<head>
+  <meta charset="utf-8"/>
+  <title>{{ chapter.title }}</title>
+  <link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+  <h1>{{ chapter.title }}</h1>
+{% for source, target in chapter.rows %}
+  <div class="pair">
+{% if source %}
+    <p class="src" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">{{ source }}</p>
+{% endif %}
+{% if target %}
+    <p class="tgt" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ target }}</p>
+{% endif %}
+  </div>
+{% endfor %}
+</body>
+</html>

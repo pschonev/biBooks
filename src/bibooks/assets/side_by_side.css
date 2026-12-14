@@ -1,0 +1,41 @@
+body {
+  font-family: serif;
+  line-height: 1.4;
+}
+
+h1 {
+  text-align: center;
+  margin: 1em 0;
+}
+
+.pair {
+  margin: 0 0 1.2em 0;
+}
+
+.src {
+  margin: 0;
+}
+
+.tgt {
+  margin: 0.2em 0 0 0;
+  font-size: 0.85em;
+  color: #555;
+  font-style: italic;
+}
+
+@media (min-width: 600px) {
+  .pair {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .src,
+  .tgt {
+    display: table-cell;
+    width: 50%;
+    vertical-align: top;
+    padding: 0 0.6em;
+    margin: 0;
+  }
+}

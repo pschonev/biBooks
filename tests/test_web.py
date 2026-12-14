@@ -1,0 +1,181 @@
+import io
+import subprocess
+import sys
+import zipfile
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import msgspec
+import pytest
+
+from bibooks import web
+from bibooks.embeddings.precomputed import PrecomputedEmbeddings
+from bibooks.project import (
+    ChapterStartDTO,
+    ProjectMetadata,
+    ProjectSettings,
+    ProjectSide,
+)
+
+SENTENCE_COUNT = 30
+MAX_SIZE = 4
+FORBIDDEN_MODULES = ("tqdm", "onnxruntime", "cappa", "udar", "huggingface_hub")
+
+type EmbedderFactory = Callable[[list[str], list[str]], PrecomputedEmbeddings]
+
+
+@dataclass(frozen=True, slots=True)
+class EpubKit:
+    make_epub: Callable[..., Path]
+    page: Callable[[str], str]
+    ncx: Callable[[Sequence[tuple[str, str]]], str]
+    nav: Callable[[Sequence[tuple[str, str]]], str]
+
+
+def write_book(path: Path, prefix: str, count: int = SENTENCE_COUNT) -> list[str]:
+    lines = [f"{prefix} sentence number c{i}." for i in range(count)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return lines
+
+
+def aligned_pairs(
+    make_embedder: EmbedderFactory, source: list[str], target: list[str]
+) -> list[web.PairDTO]:
+    texts = web.overlaps(source, target, MAX_SIZE)
+    matrix = make_embedder(source, target).embed(texts)
+    return web.align(source, target, texts, matrix.tobytes(), matrix.shape[1], MAX_SIZE)
+
+
+def test_browser_flow_extracts_cleans_aligns_and_builds_epub(
+    tmp_path: Path, make_embedder: EmbedderFactory
+) -> None:
+    write_book(tmp_path / "src.txt", "source", SENTENCE_COUNT + 2)
+    write_book(tmp_path / "tgt.txt", "target", SENTENCE_COUNT + 1)
+    raw_source = web.extract_file(str(tmp_path / "src.txt"), "en")
+    raw_target = web.extract_file(str(tmp_path / "tgt.txt"), "de")
+    assert len(raw_source) == SENTENCE_COUNT + 2
+    source = web.clean_sentences(raw_source, 0, 2, None)
+    target = web.clean_sentences(raw_target, 0, 1, None)
+    assert len(source) == len(target) == SENTENCE_COUNT
+
+    pairs = aligned_pairs(make_embedder, source, target)
+    assert [p.source_indices for p in pairs] == [[i] for i in range(SENTENCE_COUNT)]
+    assert pairs[3].source_text == source[3]
+    assert pairs[3].target_text == target[3]
+
+    request = web.BookRequest(
+        title="Test",
+        author="Me",
+        source_language="en",
+        target_language="de",
+        chapter_regex=r"source sentence number c1[05]\.",
+    )
+    epub = web.build_epub(pairs, source, request)
+    with zipfile.ZipFile(io.BytesIO(epub)) as archive:
+        first = archive.infolist()[0]
+        assert first.filename == "mimetype"
+        assert first.compress_type == zipfile.ZIP_STORED
+        assert archive.read("mimetype") == b"application/epub+zip"
+        chapters = [n for n in archive.namelist() if "chapter_" in n]
+    assert len(chapters) == 3
+
+    decoded = msgspec.json.decode(web.alignment_json_bytes(pairs))
+    assert len(decoded) == SENTENCE_COUNT
+    assert decoded[0]["source_text"] == source[0]
+
+
+def test_summary_reports_unmatched_pairs() -> None:
+    pairs = [
+        web.PairDTO([0], [0], "a", "b", 0.8),
+        web.PairDTO([1], [], "c", "", 0.0),
+    ]
+    report = web.summary(pairs)
+    assert report.pair_count == 2
+    assert report.unmatched_count == 1
+    assert report.median_score == pytest.approx(0.8)
+    assert report.longest_unmatched_run == (1, 1)
+    assert len(report.warnings) == 1
+
+
+def test_extract_book_returns_sentences_and_metadata(
+    tmp_path: Path, epub_kit: EpubKit
+) -> None:
+    path = epub_kit.make_epub(
+        tmp_path / "book.epub",
+        {"body.xhtml": epub_kit.page("<p>Body one. Body two.</p>")},
+        metadata="<dc:title>Tiny</dc:title>",
+    )
+    extracted = web.extract_book(str(path), "en")
+    assert extracted.sentences == ["Body one.", "Body two."]
+    assert extracted.metadata.title == "Tiny"
+    assert extracted.metadata.cover_base64 is None
+
+
+def test_project_round_trips_through_web_wrappers(
+    tmp_path: Path, make_embedder: EmbedderFactory
+) -> None:
+    source = write_book(tmp_path / "src.txt", "source")
+    target = write_book(tmp_path / "tgt.txt", "target")
+    pairs = aligned_pairs(make_embedder, source, target)
+    project = web.project_from_state(
+        ProjectMetadata(
+            title="Test", source_language="en", target_language="de", author="Me"
+        ),
+        ProjectSide(
+            language="en",
+            sentences=source,
+            chapter_starts=[ChapterStartDTO(sentence_index=10, title="Ten")],
+        ),
+        ProjectSide(language="de", sentences=target),
+        pairs,
+        ProjectSettings(),
+    )
+    reloaded = web.load_project_json(web.dump_project_json(project))
+    assert reloaded == project
+    assert [p.source_text for p in web.project_pairs(reloaded)] == source
+    with zipfile.ZipFile(io.BytesIO(web.build_project_epub(reloaded))) as archive:
+        names = archive.namelist()
+    assert "OEBPS/chapter_001.xhtml" in names
+    assert "OEBPS/chapter_002.xhtml" in names
+
+
+def test_alignment_dto_round_trips_through_json(
+    tmp_path: Path, make_embedder: EmbedderFactory
+) -> None:
+    source = write_book(tmp_path / "src.txt", "source")
+    target = write_book(tmp_path / "tgt.txt", "target")
+    pairs = aligned_pairs(make_embedder, source, target)
+    decoded = msgspec.json.decode(msgspec.json.encode(pairs), type=list[web.PairDTO])
+    assert decoded == pairs
+
+
+def test_align_rejects_embeddings_of_wrong_size() -> None:
+    with pytest.raises(ValueError, match="embeddings hold"):
+        web.align(["a"], ["b"], ["a", "b"], bytes(4 * 5), 4, MAX_SIZE)
+
+
+def test_overlaps_reject_empty_text() -> None:
+    with pytest.raises(ValueError, match="at least one sentence"):
+        web.overlaps(["a"], [], MAX_SIZE)
+
+
+def test_pdf_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "book.pdf"
+    path.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ValueError, match="PDF is not supported"):
+        web.extract_file(str(path), "en")
+
+
+def test_importing_web_loads_no_cli_only_dependencies() -> None:
+    code = (
+        "import sys, bibooks.web; "
+        f"print([m for m in {FORBIDDEN_MODULES!r} if m in sys.modules])"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "[]"

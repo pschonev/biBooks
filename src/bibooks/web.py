@@ -1,0 +1,278 @@
+"""Browser-facing API: pure functions over plain data, called from Pyodide."""
+
+from collections.abc import Buffer, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import msgspec
+import numpy as np
+
+from bibooks.aligners.vecalign import MIN_MAX_SIZE, VecalignAligner, vecalign_overlaps
+from bibooks.core import QualityReport, align_texts, split_chapters, summarize
+from bibooks.domain import AlignedPair, BookMeta, ChapterStart, Layout
+from bibooks.ebook import alignment_json, epub_bytes, render_epub
+from bibooks.embeddings.precomputed import PrecomputedEmbeddings
+from bibooks.extract import extract_text, filter_sentences
+from bibooks.project import (
+    ChapterStartDTO,
+    ProjectFile,
+    ProjectMetadata,
+    ProjectPair,
+    ProjectSettings,
+    ProjectSide,
+    decode_cover,
+    dump_project,
+    encode_cover,
+    load_project,
+    project_to_meta,
+    project_to_pairs,
+    source_chapter_starts,
+)
+
+
+class PairDTO(msgspec.Struct, frozen=True):
+    source_indices: list[int]
+    target_indices: list[int]
+    source_text: str
+    target_text: str
+    score: float
+    source_display: str | None = None
+
+
+class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
+    title: str
+    author: str
+    source_language: str
+    target_language: str
+    chapter_regex: str | None = None
+    layout: Layout = "vertical"
+    year: str | None = None
+    publisher: str | None = None
+    description: str | None = None
+    cover_media_type: str | None = None
+    cover_base64: str | None = None
+    chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
+
+
+class MetadataDTO(msgspec.Struct, frozen=True):
+    title: str | None
+    author: str | None
+    language: str | None
+    date: str | None
+    publisher: str | None
+    description: str | None
+    cover_media_type: str | None
+    cover_base64: str | None
+
+
+class ExtractedDTO(msgspec.Struct, frozen=True):
+    sentences: list[str]
+    chapter_starts: list[ChapterStartDTO]
+    metadata: MetadataDTO
+
+
+class QualityReportDTO(msgspec.Struct, frozen=True):
+    pair_count: int
+    unmatched_count: int
+    unmatched_share: float
+    median_score: float
+    p90_score: float
+    longest_unmatched_run: tuple[int, int]
+    warnings: list[str]
+
+
+def pair_to_dto(pair: AlignedPair) -> PairDTO:
+    return PairDTO(
+        source_indices=list(pair.source_indices),
+        target_indices=list(pair.target_indices),
+        source_text=pair.source_text,
+        target_text=pair.target_text,
+        score=pair.score,
+        source_display=pair.source_display,
+    )
+
+
+def pair_from_dto(dto: PairDTO) -> AlignedPair:
+    return AlignedPair(
+        source_indices=tuple(dto.source_indices),
+        target_indices=tuple(dto.target_indices),
+        source_text=dto.source_text,
+        target_text=dto.target_text,
+        score=dto.score,
+        source_display=dto.source_display,
+    )
+
+
+def extract_file(path: str, language: str) -> list[str]:
+    """Sentences of a .txt or .epub file in the (Pyodide) filesystem."""
+    return list(extract_text(Path(path), language).sentences)
+
+
+def extract_book(path: str, language: str) -> ExtractedDTO:
+    """Sentences, chapter starts and metadata of a .txt or .epub file in the (Pyodide) filesystem."""
+    extracted = extract_text(Path(path), language)
+    metadata = extracted.metadata
+    cover_media_type, cover_base64 = encode_cover(metadata.cover)
+    return ExtractedDTO(
+        sentences=list(extracted.sentences),
+        chapter_starts=[
+            ChapterStartDTO(sentence_index=c.sentence_index, title=c.title)
+            for c in extracted.chapter_starts
+        ],
+        metadata=MetadataDTO(
+            title=metadata.title,
+            author=metadata.author,
+            language=metadata.language,
+            date=metadata.date,
+            publisher=metadata.publisher,
+            description=metadata.description,
+            cover_media_type=cover_media_type,
+            cover_base64=cover_base64,
+        ),
+    )
+
+
+def clean_sentences(
+    sentences: Sequence[str],
+    skip_start: int,
+    skip_end: int,
+    drop_regex: str | None,
+) -> list[str]:
+    return filter_sentences(sentences, skip_start, skip_end, drop_regex)
+
+
+def overlaps(source: Sequence[str], target: Sequence[str], max_size: int) -> list[str]:
+    """Every text the browser has to embed before aligning."""
+    if not source or not target:
+        msg = "Both texts need at least one sentence"
+        raise ValueError(msg)
+    if max_size < MIN_MAX_SIZE:
+        msg = f"max_size must be at least {MIN_MAX_SIZE}, got {max_size}"
+        raise ValueError(msg)
+    return vecalign_overlaps(source, target, max_size)
+
+
+def align(
+    source: Sequence[str],
+    target: Sequence[str],
+    overlap_texts: Sequence[str],
+    embeddings: Buffer,
+    dim: int,
+    max_size: int,
+) -> list[PairDTO]:
+    """Align with float32 embeddings, one row of `dim` values per overlap text."""
+    flat = np.frombuffer(embeddings, dtype=np.float32)
+    if dim <= 0 or flat.size != len(overlap_texts) * dim:
+        msg = (
+            f"embeddings hold {flat.size} values, "
+            f"expected {len(overlap_texts)} texts x {dim} dimensions"
+        )
+        raise ValueError(msg)
+    vectors = dict(zip(overlap_texts, flat.reshape(-1, dim), strict=True))
+    pairs = align_texts(
+        source,
+        target,
+        PrecomputedEmbeddings(vectors),
+        VecalignAligner(max_size=max_size),
+    )
+    return [pair_to_dto(p) for p in pairs]
+
+
+def report_to_dto(report: QualityReport) -> QualityReportDTO:
+    return QualityReportDTO(
+        pair_count=report.pair_count,
+        unmatched_count=report.unmatched_count,
+        unmatched_share=report.unmatched_share,
+        median_score=report.median_score,
+        p90_score=report.p90_score,
+        longest_unmatched_run=report.longest_unmatched_run,
+        warnings=list(report.warnings),
+    )
+
+
+def summary(pairs: Sequence[PairDTO]) -> QualityReportDTO:
+    """Quality figures and warnings for an alignment."""
+    return report_to_dto(summarize([pair_from_dto(p) for p in pairs]))
+
+
+def build_epub(
+    pairs: Sequence[PairDTO],
+    source_sentences: Sequence[str],
+    request: BookRequest,
+) -> bytes:
+    domain_pairs = [pair_from_dto(p) for p in pairs]
+    starts = [ChapterStart(c.sentence_index, c.title) for c in request.chapter_starts]
+    chapters = split_chapters(
+        domain_pairs,
+        source_sentences,
+        request.chapter_regex or None,
+        request.title,
+        starts,
+    )
+    meta = BookMeta(
+        title=request.title,
+        author=request.author,
+        source_language=request.source_language,
+        target_language=request.target_language,
+        year=request.year,
+        publisher=request.publisher,
+        description=request.description,
+        cover=decode_cover(request.cover_media_type, request.cover_base64),
+    )
+    return epub_bytes(render_epub(chapters, meta, request.layout, datetime.now(UTC)))
+
+
+def alignment_json_bytes(pairs: Sequence[PairDTO]) -> bytes:
+    return alignment_json([pair_from_dto(p) for p in pairs])
+
+
+def project_from_state(
+    metadata: ProjectMetadata,
+    source: ProjectSide,
+    target: ProjectSide,
+    pairs: Sequence[PairDTO],
+    settings: ProjectSettings,
+) -> ProjectFile:
+    """Assemble a project from the browser state; pairs keep their indices and scores, empty pairs are dropped."""
+    return ProjectFile(
+        metadata=metadata,
+        source=source,
+        target=target,
+        alignment=[
+            ProjectPair(source=p.source_indices, target=p.target_indices, score=p.score)
+            for p in pairs
+            if p.source_indices or p.target_indices
+        ],
+        settings=settings,
+    )
+
+
+def dump_project_json(project: ProjectFile) -> bytes:
+    return dump_project(project)
+
+
+def load_project_json(data: bytes) -> ProjectFile:
+    return load_project(data)
+
+
+def project_pairs(project: ProjectFile) -> list[PairDTO]:
+    return [pair_to_dto(p) for p in project_to_pairs(project)]
+
+
+def build_project_epub(project: ProjectFile) -> bytes:
+    """EPUB of a project file: its sentences, alignment, chapters and metadata."""
+    chapters = split_chapters(
+        project_to_pairs(project),
+        project.source.sentences,
+        project.settings.chapter_regex or None,
+        project.metadata.title,
+        source_chapter_starts(project),
+    )
+    return epub_bytes(
+        render_epub(
+            chapters,
+            project_to_meta(project),
+            project.settings.layout,
+            datetime.now(UTC),
+        )
+    )
