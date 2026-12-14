@@ -25,6 +25,9 @@ function tabClass(selected: boolean): string {
 export function CleanupStep({ state, dispatch }: CleanupStepProps) {
   const wide = useMediaQuery(WIDE_QUERY);
   const [tab, setTab] = useState<SideKey>("source");
+  const [lastSide, setLastSide] = useState<SideKey>("source");
+  const matched = state.alignment !== null;
+  const activeSide = wide ? lastSide : tab;
   return (
     <div className="space-y-4">
       <div>
@@ -42,6 +45,9 @@ export function CleanupStep({ state, dispatch }: CleanupStepProps) {
               sideKey={key}
               title={TITLES[key]}
               data={state[key]}
+              matched={matched}
+              shortcutsActive={activeSide === key}
+              onActivate={() => setLastSide(key)}
               dispatch={dispatch}
             />
           ))}
@@ -71,6 +77,9 @@ export function CleanupStep({ state, dispatch }: CleanupStepProps) {
             sideKey={tab}
             title={TITLES[tab]}
             data={state[tab]}
+            matched={matched}
+            shortcutsActive
+            onActivate={() => setLastSide(tab)}
             dispatch={dispatch}
           />
         </div>

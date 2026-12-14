@@ -82,6 +82,11 @@ def gutenberg_bounds(texts: Sequence[str]) -> tuple[int, int]:
     return begin, len(texts) if end is None else end
 
 
+def has_gutenberg_marker(texts: Sequence[str]) -> bool:
+    """Whether a Project Gutenberg START marker line is present (the same marker gutenberg_bounds trims at)."""
+    return first_match(START_MARKER, texts, 0) is not None
+
+
 def trim_gutenberg(blocks: Sequence[str]) -> list[str]:
     """Drop everything up to the START marker line and from the END marker line on."""
     begin, end = gutenberg_bounds(blocks)

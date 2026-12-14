@@ -1,8 +1,12 @@
-import { type AppState, toProjectSide } from "./app";
+import type { BookRequest } from "../engine/protocol";
+import { toEnginePairs } from "./alignment";
+import { type AppState, sideSentences, toProjectSide } from "./app";
 import { blankToNull, resolveCover, resolveDetails } from "./details";
 import type { ProjectFile, ProjectMetadata } from "./project";
+import { safeFileName } from "./view";
 
 export const UNTITLED = "Untitled";
+export const UNKNOWN_AUTHOR = "Unknown";
 
 function metadataOf(state: AppState): ProjectMetadata {
   const details = resolveDetails(state.source, state.target, state.details);
@@ -21,19 +25,51 @@ function metadataOf(state: AppState): ProjectMetadata {
 }
 
 export function toProjectFile(state: AppState): ProjectFile {
+  const metadata = metadataOf(state);
   return {
     version: 1,
-    metadata: metadataOf(state),
-    source: toProjectSide(state.source),
-    target: toProjectSide(state.target),
+    metadata,
+    source: { ...toProjectSide(state.source), language: metadata.source_language },
+    target: { ...toProjectSide(state.target), language: metadata.target_language },
     alignment: state.alignment?.present ?? [],
     settings: state.settings,
   };
 }
 
+export function toBookRequest(state: AppState): BookRequest {
+  const { metadata } = toProjectFile(state);
+  return {
+    title: metadata.title,
+    author: metadata.author ?? UNKNOWN_AUTHOR,
+    source_language: metadata.source_language,
+    target_language: metadata.target_language,
+    chapter_regex: state.settings.chapter_regex,
+    layout: state.settings.layout,
+    year: metadata.year,
+    publisher: metadata.publisher,
+    description: metadata.description,
+    cover_media_type: metadata.cover_media_type,
+    cover_base64: metadata.cover_base64,
+    chapter_starts: state.source.history.present.chapter_starts,
+  };
+}
+
+export function toEngineAlignment(state: AppState) {
+  return toEnginePairs(
+    state.alignment?.present ?? [],
+    sideSentences(state.source),
+    sideSentences(state.target),
+  );
+}
+
+export function bookFileName(state: AppState, extension: string): string {
+  const { metadata } = toProjectFile(state);
+  return `${safeFileName(metadata.title)}${extension}`;
+}
+
 export function hasProgress(state: AppState): boolean {
   return (
-    state.source.history.present.sentences.length > 0 &&
-    state.target.history.present.sentences.length > 0
+    sideSentences(state.source).length > 0 &&
+    sideSentences(state.target).length > 0
   );
 }

@@ -13,12 +13,12 @@ const RULES: readonly (readonly [RegExp, string])[] = [
     "This EPUB could not be opened. The file may be damaged or copy-protected.",
   ],
   [
-    /ValidationError|DecodeError|JSON is malformed|alignment pair|are not in any pair|is a duplicate or out of order|chapter start .* points to/i,
-    BAD_PROJECT_MESSAGE,
-  ],
-  [
     /codec can't decode|UnicodeDecodeError/i,
     "This text file could not be read. Please save it as UTF-8 text and try again.",
+  ],
+  [
+    /ValidationError|msgspec\.DecodeError|JSON is malformed|alignment pair|are not in any pair|is a duplicate or out of order|chapter start .* points to/i,
+    BAD_PROJECT_MESSAGE,
   ],
   [
     /Failed to fetch|NetworkError|Load failed/i,

@@ -2,7 +2,7 @@ import { type Dispatch, useCallback, useEffect, useRef, useState } from "react";
 import { BUILTIN_SAMPLE } from "./engine/builtinSample";
 import type { Engine } from "./engine/useEngine";
 import { errorMessage } from "./engine/useEngine";
-import type { SpeedSamples } from "./engine/protocol";
+import type { SpeedRecord, SpeedSamples } from "./engine/protocol";
 import { speedSamples } from "./engine/sampling";
 import {
   type AppAction,
@@ -12,6 +12,7 @@ import {
 } from "./state/app";
 import type { Job } from "./state/engineView";
 import { friendlyError } from "./state/errors";
+import { chooseSpeedSource } from "./state/speedSource";
 
 const ESTIMATE_DEBOUNCE_MS = 400;
 const ELAPSED_TICK_MS = 1000;
@@ -125,19 +126,36 @@ export function useJobs(
       .catch((err: unknown) => finish(id, friendlyError(errorMessage(err))));
   }, [client, begin, finish, device, preferred]);
 
+  const source = sideSentences(state.source);
+  const target = sideSentences(state.target);
+  const maxSize = state.settings.max_alignment_size;
   const textSpeed = overlap?.speed ?? null;
   const testSpeed = useCallback(() => {
     if (client === null) return;
     const id = begin("speed");
-    const speed = textSpeed ?? speedSamples(BUILTIN_SAMPLE);
-    client
-      .call({ method: "speedTest", speed })
+    const choice = chooseSpeedSource(source.length > 0 && target.length > 0, textSpeed);
+    const measure = async (): Promise<SpeedRecord> => {
+      if (choice.kind === "builtin") {
+        const result = await client.call({
+          method: "speedTest",
+          speed: speedSamples(BUILTIN_SAMPLE),
+        });
+        return { ...result, origin: "builtin" };
+      }
+      const speed =
+        choice.kind === "texts"
+          ? choice.value
+          : (await client.call({ method: "estimate", source, target, maxSize })).speed;
+      const result = await client.call({ method: "speedTest", speed });
+      return { ...result, origin: "texts" };
+    };
+    measure()
       .then((result) => {
         if (run.current === id) dispatch({ type: "speed", result });
         finish(id, null);
       })
       .catch((err: unknown) => finish(id, friendlyError(errorMessage(err))));
-  }, [client, begin, finish, dispatch, textSpeed]);
+  }, [client, begin, finish, dispatch, source, target, maxSize, textSpeed]);
 
   const startAlign = useCallback(() => {
     if (client === null) return;

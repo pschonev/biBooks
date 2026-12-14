@@ -63,6 +63,7 @@ class MetadataDTO(msgspec.Struct, frozen=True):
     description: str | None
     cover_media_type: str | None
     cover_base64: str | None
+    gutenberg: bool
 
 
 class ExtractedDTO(msgspec.Struct, frozen=True):
@@ -137,6 +138,7 @@ def extract_book(path: str, language: str, *, auto_clean: bool = True) -> Extrac
             description=metadata.description,
             cover_media_type=cover_media_type,
             cover_base64=cover_base64,
+            gutenberg=extracted.gutenberg,
         ),
         removed_sentences=removed,
     )

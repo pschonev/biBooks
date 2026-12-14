@@ -20,7 +20,8 @@ import {
   splitEdited,
   unmarkChapter,
 } from "./state/cleanup";
-import { canRedo, canUndo } from "./state/history";
+import { canRedo, canUndo, historyReducer } from "./state/history";
+import { MATCHED_WARNING } from "./state/messages";
 import type { SideState } from "./state/project";
 import { type SearchResult, findMatches } from "./state/search";
 import {
@@ -86,6 +87,7 @@ export function useCleanupEditor(
   sideKey: SideKey,
   data: SideData,
   dispatch: Dispatch<AppAction>,
+  matched: boolean,
 ): CleanupEditor {
   const side = data.history.present;
   const [selection, setSelection] = useState<Selection>(NO_SELECTION);
@@ -111,6 +113,8 @@ export function useCleanupEditor(
       const next = change(side);
       setError(null);
       if (next === side) return true;
+      const changesText = next.sentences !== side.sentences;
+      if (matched && changesText && !window.confirm(MATCHED_WARNING)) return false;
       dispatch({
         type: "edit",
         side: sideKey,
@@ -125,6 +129,9 @@ export function useCleanupEditor(
   };
 
   const history = (type: "undo" | "redo") => {
+    const target = historyReducer(data.history, { type }).present;
+    const changesText = target.sentences !== side.sentences;
+    if (matched && changesText && !window.confirm(MATCHED_WARNING)) return;
     setEditing(null);
     setChapterDraft(null);
     setSelection(NO_SELECTION);

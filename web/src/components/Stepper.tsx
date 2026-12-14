@@ -1,7 +1,6 @@
 import { Check } from "lucide-react";
 import {
   type AppState,
-  AVAILABLE_STEPS,
   STEP_ORDER,
   type StepId,
   stepBlocker,
@@ -27,7 +26,9 @@ export function canGoto(state: AppState, target: StepId): boolean {
   if (state.align.status === "running") return false;
   const targetIndex = STEP_ORDER.indexOf(target);
   if (targetIndex <= STEP_ORDER.indexOf(state.step)) return true;
-  if (!AVAILABLE_STEPS.includes(target)) return false;
+  if (targetIndex > STEP_ORDER.indexOf("align") && state.alignment === null) {
+    return false;
+  }
   return STEP_ORDER.slice(0, targetIndex).every(
     (step) => stepBlocker(state, step) === null,
   );

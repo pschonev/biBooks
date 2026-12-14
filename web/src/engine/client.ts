@@ -1,64 +1,108 @@
+import { STOPPED_MESSAGE, WorkerChannel } from "./channel";
+import { mayFallBack, resolveDevice } from "./device";
+import { makeProgress } from "./progress";
 import type {
+  AlignOutput,
+  AlignParams,
+  BatchTiming,
+  DeviceChoice,
+  DeviceSpeed,
+  EmbedBatch,
+  EmbedRequest,
+  EmbedResults,
+  EmbeddingDevice,
   EngineStatus,
   Method,
+  ModelInfo,
   Progress,
+  PyRequest,
+  PyResults,
   Request,
   Results,
-  WorkerMessage,
+  SpeedResult,
+  SpeedSamples,
 } from "./protocol";
-
-interface Pending {
-  resolve: (value: unknown) => void;
-  reject: (err: Error) => void;
-}
+import { EMBED_BATCH_SIZE, lengthOrder, passageCost } from "./sampling";
+import { mergeStatus } from "./status";
+import { chooseThreads } from "./threads";
 
 export type ProgressListener = (progress: Progress) => void;
 export type StatusListener = (status: EngineStatus) => void;
 
-const STOPPED_MESSAGE = "The engine was stopped";
+const SPEED_WARMUP_SIZE = 8;
+const MIN_ETA_ELAPSED_SECONDS = 3;
+const NO_MODEL = "The language model information is not available yet";
+
+type PyChannel = WorkerChannel<PyRequest, PyResults>;
+type EmbedChannel = WorkerChannel<EmbedRequest, EmbedResults>;
+
+interface EmbeddedVectors {
+  vectors: Float32Array<ArrayBuffer>;
+  dim: number;
+}
+
+function deviceName(device: EmbeddingDevice): string {
+  return device === "wasm" ? "processor" : "graphics card";
+}
 
 export class EngineClient {
-  private worker: Worker;
-  private nextId = 1;
-  private pending = new Map<number, Pending>();
-  private listeners = new Set<ProgressListener>();
-  private statusListeners = new Set<StatusListener>();
-  private baseUrl = new URL(import.meta.env.BASE_URL, window.location.href).href;
+  private readonly listeners = new Set<ProgressListener>();
+  private readonly statusListeners = new Set<StatusListener>();
+  private readonly baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
+    .href;
+  private readonly threads = chooseThreads(
+    window.crossOriginIsolated,
+    navigator.hardwareConcurrency,
+  );
+  private readonly py: PyChannel;
+  private readonly embedder: EmbedChannel;
+  private model: ModelInfo | null = null;
+  private epoch = 0;
+  private status: EngineStatus = {
+    threads: this.threads,
+    isolated: window.crossOriginIsolated,
+    webgpu: false,
+    modelCached: false,
+    modelDevice: null,
+  };
 
   constructor() {
-    this.worker = this.spawn();
+    this.py = new WorkerChannel<PyRequest, PyResults>(
+      () =>
+        new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+      (progress) => this.emit(progress),
+    );
+    this.embedder = new WorkerChannel<EmbedRequest, EmbedResults>(
+      () =>
+        new Worker(new URL("./embedWorker.ts", import.meta.url), {
+          type: "module",
+        }),
+      (progress) => this.emit(progress),
+    );
   }
 
-  private spawn(): Worker {
-    const worker = new Worker(new URL("./worker.ts", import.meta.url), {
-      type: "module",
-    });
-    worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const msg = event.data;
-      if (msg.type === "progress") {
-        for (const listener of this.listeners) listener(msg.progress);
-        return;
-      }
-      if (msg.type === "status") {
-        for (const listener of this.statusListeners) listener(msg.status);
-        return;
-      }
-      const entry = this.pending.get(msg.id);
-      if (entry === undefined) return;
-      this.pending.delete(msg.id);
-      if (msg.type === "result") entry.resolve(msg.data);
-      else entry.reject(new Error(msg.error));
-    };
-    worker.onerror = (event: ErrorEvent) => {
-      this.rejectPending(new Error(event.message || "Worker runtime error"));
-    };
-    return worker;
+  private emit(progress: Progress): void {
+    for (const listener of this.listeners) listener(progress);
   }
 
-  private rejectPending(err: Error): void {
-    const entries = [...this.pending.values()];
-    this.pending.clear();
-    for (const entry of entries) entry.reject(err);
+  private publishStatus(): void {
+    for (const listener of this.statusListeners) listener(this.status);
+  }
+
+  private patchStatus(patch: Partial<EngineStatus>): void {
+    const next = mergeStatus(this.status, patch);
+    if (next === null) return;
+    this.status = next;
+    this.publishStatus();
+  }
+
+  private requireModel(): ModelInfo {
+    if (this.model === null) throw new Error(NO_MODEL);
+    return this.model;
+  }
+
+  private assertCurrent(epoch: number): void {
+    if (epoch !== this.epoch) throw new Error(STOPPED_MESSAGE);
   }
 
   subscribe(listener: ProgressListener): () => void {
@@ -75,34 +119,203 @@ export class EngineClient {
     };
   }
 
+  private async bootEngine(): Promise<null> {
+    const epoch = this.epoch;
+    this.model = await this.py.call({ method: "boot", baseUrl: this.baseUrl });
+    const probe = await this.embedder.call({ method: "probe", model: this.model });
+    this.assertCurrent(epoch);
+    this.status = { ...this.status, ...probe };
+    this.publishStatus();
+    return null;
+  }
+
+  private async loadEmbedder(
+    choice: DeviceChoice,
+    device: EmbeddingDevice,
+  ): Promise<EmbeddingDevice> {
+    const loaded = await this.embedder.call({
+      method: "load",
+      model: this.requireModel(),
+      device,
+      fallback: mayFallBack(choice),
+      threads: this.threads,
+    });
+    this.patchStatus({ modelCached: true, modelDevice: loaded.device });
+    return loaded.device;
+  }
+
+  private async ensureModel(choice: DeviceChoice): Promise<EmbeddingDevice> {
+    const wanted = resolveDevice(choice, this.status.webgpu);
+    if (this.status.modelDevice === wanted) return wanted;
+    this.emit(makeProgress("model", "Loading the language model", null));
+    return this.loadEmbedder(choice, wanted);
+  }
+
+  private embedBatch(texts: string[]): Promise<EmbedBatch> {
+    return this.embedder.call({ method: "embed", texts });
+  }
+
+  private async embedAll(texts: string[], epoch: number): Promise<EmbeddedVectors> {
+    const order = lengthOrder(texts);
+    const costs = texts.map(passageCost);
+    const totalCost = costs.reduce((sum, cost) => sum + cost, 0);
+    let vectors = new Float32Array(0);
+    let dim = 0;
+    let doneCost = 0;
+    const started = performance.now();
+    for (let start = 0; start < order.length; start += EMBED_BATCH_SIZE) {
+      this.assertCurrent(epoch);
+      const indices = order.slice(start, start + EMBED_BATCH_SIZE);
+      const batch = await this.embedBatch(indices.map((i) => texts[i]));
+      if (dim === 0) {
+        dim = batch.dim;
+        vectors = new Float32Array(texts.length * dim);
+      }
+      indices.forEach((textIndex, row) => {
+        const rows = batch.vectors.subarray(row * dim, (row + 1) * dim);
+        vectors.set(rows, textIndex * dim);
+        doneCost += costs[textIndex];
+      });
+      const fraction = doneCost / totalCost;
+      const elapsed = (performance.now() - started) / 1000;
+      this.emit(
+        makeProgress("embed", "Analysing sentences", fraction, {
+          done: start + indices.length,
+          total: texts.length,
+          etaSeconds:
+            elapsed >= MIN_ETA_ELAPSED_SECONDS && fraction > 0
+              ? (elapsed * (1 - fraction)) / fraction
+              : null,
+        }),
+      );
+    }
+    return { vectors, dim };
+  }
+
+  private async align(params: AlignParams): Promise<AlignOutput> {
+    const epoch = this.epoch;
+    this.emit(makeProgress("prepare", "Preparing the sentences", null));
+    const { source, target, maxSize } = params;
+    const texts = await this.py.call({
+      method: "overlaps",
+      source,
+      target,
+      maxSize,
+    });
+    const device = await this.ensureModel(params);
+    this.assertCurrent(epoch);
+    const embedStarted = performance.now();
+    const { vectors, dim } = await this.embedAll(texts, epoch);
+    const embedSeconds = (performance.now() - embedStarted) / 1000;
+    this.emit(makeProgress("match", "Matching sentences", null));
+    const pairs = await this.py.call(
+      {
+        method: "alignVectors",
+        source,
+        target,
+        overlaps: texts,
+        vectors,
+        dim,
+        maxSize,
+      },
+      [vectors.buffer],
+    );
+    return { pairs, passages: texts.length, embedSeconds, device };
+  }
+
+  private async measureDevice(
+    device: EmbeddingDevice,
+    speed: SpeedSamples,
+    epoch: number,
+  ): Promise<DeviceSpeed> {
+    const choice: DeviceChoice = { device, autoDevice: device };
+    const detail = `Testing the ${deviceName(device)}`;
+    this.emit(makeProgress("speed", detail, null));
+    await this.ensureModel(choice);
+    this.assertCurrent(epoch);
+    await this.embedBatch(speed.samples[0].texts.slice(0, SPEED_WARMUP_SIZE));
+    const timings: BatchTiming[] = [];
+    for (const [done, sample] of speed.samples.entries()) {
+      this.assertCurrent(epoch);
+      const started = performance.now();
+      await this.embedBatch(sample.texts);
+      timings.push({
+        position: sample.position,
+        size: sample.texts.length,
+        seconds: (performance.now() - started) / 1000,
+      });
+      this.emit(makeProgress("speed", detail, (done + 1) / speed.samples.length));
+    }
+    return { passages: speed.passages, timings };
+  }
+
+  private async measureWebGpu(
+    speed: SpeedSamples,
+    epoch: number,
+  ): Promise<DeviceSpeed | null> {
+    if (!this.status.webgpu) return null;
+    try {
+      return await this.measureDevice("webgpu", speed, epoch);
+    } catch {
+      this.assertCurrent(epoch);
+      return null;
+    }
+  }
+
+  private async speedTest(speed: SpeedSamples): Promise<SpeedResult> {
+    if (speed.samples.length === 0) {
+      throw new Error("There is nothing to test the speed with");
+    }
+    const epoch = this.epoch;
+    const webgpu = await this.measureWebGpu(speed, epoch);
+    const wasm = await this.measureDevice("wasm", speed, epoch);
+    return { wasm, webgpu, threads: this.threads };
+  }
+
+  private dispatch(
+    request: Request,
+    transfer: Transferable[],
+  ): Promise<Results[Method]> {
+    switch (request.method) {
+      case "boot":
+        return this.bootEngine();
+      case "loadModel":
+        return this.ensureModel(request).then(() => null);
+      case "speedTest":
+        return this.speedTest(request.speed);
+      case "align":
+        return this.align(request);
+      default:
+        return this.py.call(request, transfer);
+    }
+  }
+
   call<M extends Method>(
     request: Request & { method: M },
     transfer: Transferable[] = [],
   ): Promise<Results[M]> {
-    const id = this.nextId++;
-    return new Promise<Results[M]>((resolve, reject) => {
-      this.pending.set(id, {
-        resolve: resolve as (value: unknown) => void,
-        reject,
-      });
-      this.worker.postMessage({ id, request }, transfer);
-    });
+    return this.dispatch(request, transfer) as Promise<Results[M]>;
   }
 
   boot(): Promise<null> {
-    return this.call({ method: "boot", baseUrl: this.baseUrl });
+    return this.bootEngine();
+  }
+
+  private stop(): void {
+    this.epoch += 1;
+    const reason = new Error(STOPPED_MESSAGE);
+    this.py.terminate(reason);
+    this.embedder.terminate(reason);
+    this.patchStatus({ modelDevice: null });
   }
 
   restart(): Promise<null> {
-    this.worker.terminate();
-    this.rejectPending(new Error(STOPPED_MESSAGE));
-    this.worker = this.spawn();
-    return this.boot();
+    this.stop();
+    return this.bootEngine();
   }
 
   dispose(): void {
-    this.worker.terminate();
-    this.rejectPending(new Error(STOPPED_MESSAGE));
+    this.stop();
     this.listeners.clear();
     this.statusListeners.clear();
   }

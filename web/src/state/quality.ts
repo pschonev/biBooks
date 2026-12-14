@@ -13,6 +13,8 @@ export type Certainty = "high" | "medium" | "low" | "none" | "edited";
 export interface QualityReport {
   pairCount: number;
   unmatchedCount: number;
+  unmatchedSentences: number;
+  totalSentences: number;
   unmatchedShare: number;
   medianScore: number;
   p90Score: number;
@@ -64,6 +66,10 @@ function percentText(share: number): string {
   return `${Math.round(share * PERCENT)}%`;
 }
 
+function sentenceCount(pairs: readonly ProjectPair[]): number {
+  return pairs.reduce((sum, p) => sum + p.source.length + p.target.length, 0);
+}
+
 export function summarize(pairs: readonly ProjectPair[]): QualityReport {
   const unmatchedCount = pairs.filter(isUnmatched).length;
   const scores = matchedScores(pairs);
@@ -83,6 +89,8 @@ export function summarize(pairs: readonly ProjectPair[]): QualityReport {
   return {
     pairCount: pairs.length,
     unmatchedCount,
+    unmatchedSentences: sentenceCount(pairs.filter(isUnmatched)),
+    totalSentences: sentenceCount(pairs),
     unmatchedShare: share,
     medianScore: median(scores),
     p90Score: percentile(scores, P90_FRACTION),
@@ -106,9 +114,11 @@ export function certaintyOf(pair: ProjectPair, report: QualityReport): Certainty
 export function describeQuality(report: QualityReport): string {
   const matched = report.pairCount - report.unmatchedCount;
   const head = `${matched.toLocaleString()} matched ${matched === 1 ? "pair" : "pairs"}.`;
-  if (report.unmatchedCount === 0) return `${head} Every sentence has a partner.`;
-  const pieces = report.unmatchedCount === 1 ? "piece of text" : "pieces of text";
-  return `${head} ${report.unmatchedCount.toLocaleString()} ${pieces} (${percentText(report.unmatchedShare)}) ${report.unmatchedCount === 1 ? "has" : "have"} no partner.`;
+  const lonely = report.unmatchedSentences;
+  if (lonely === 0) return `${head} Every sentence has a partner.`;
+  const one = lonely === 1;
+  const share = lonely / report.totalSentences;
+  return `${head} ${lonely.toLocaleString()} ${one ? "sentence" : "sentences"} (${percentText(share)}) ${one ? "has" : "have"} no partner.`;
 }
 
 export function verdictText(verdict: Verdict): string {

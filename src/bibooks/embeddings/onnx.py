@@ -9,9 +9,9 @@ from onnxruntime import InferenceSession
 from tokenizers import Tokenizer
 from tqdm import tqdm
 
+from bibooks.config import MAX_TOKENS
 from bibooks.core import EmbeddingBackend, EmbeddingMatrix
 
-MAX_TOKENS = 256
 TOKENIZER_FILE = "tokenizer.json"
 
 

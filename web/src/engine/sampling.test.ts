@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BatchTiming } from "./protocol";
+import type { AlignOutput, BatchTiming } from "./protocol";
 import {
   achievedRate,
   predictSeconds,
@@ -105,7 +105,7 @@ describe("time prediction", () => {
 
 describe("achieved rate", () => {
   it("divides passages by embedding seconds", () => {
-    const run = { pairs: [], passages: 640, embedSeconds: 10, device: "wasm" } as const;
+    const run: AlignOutput = { pairs: [], passages: 640, embedSeconds: 10, device: "wasm" };
     expect(achievedRate(run)).toEqual({ device: "wasm", rate: 64 });
     expect(achievedRate({ ...run, passages: 0 })).toBeNull();
   });

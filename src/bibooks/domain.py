@@ -49,6 +49,7 @@ class ExtractedText:
     sentences: tuple[str, ...]
     chapter_starts: tuple[ChapterStart, ...]
     metadata: BookMetadata
+    gutenberg: bool = False
 
 
 @dataclass(frozen=True, slots=True)

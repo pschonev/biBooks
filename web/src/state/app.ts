@@ -6,6 +6,7 @@ import type {
   DeviceSpeed,
   EmbeddingDevice,
   ExtractedBook,
+  SpeedRecord,
   SpeedResult,
 } from "../engine/protocol";
 import { achievedRate } from "../engine/sampling";
@@ -75,7 +76,7 @@ export interface AppState {
   target: SideData;
   settings: ProjectSettings;
   device: Device;
-  speed: SpeedResult | null;
+  speed: SpeedRecord | null;
   achieved: AchievedRate | null;
   align: AlignState;
   alignment: AlignmentHistory | null;
@@ -96,7 +97,7 @@ export type AppAction =
   | { type: "edit"; side: SideKey; action: HistoryAction<SideState> }
   | { type: "setMaxSize"; value: number }
   | { type: "setDevice"; device: Device }
-  | { type: "speed"; result: SpeedResult }
+  | { type: "speed"; result: SpeedRecord }
   | { type: "alignStart" }
   | { type: "alignDone"; output: AlignOutput }
   | { type: "alignFail"; error: string }
@@ -194,6 +195,11 @@ function secondsPerPassage(speed: DeviceSpeed): number {
   return size === 0 ? Number.POSITIVE_INFINITY : seconds / size;
 }
 
+function withoutLanguageEdits(details: DetailsEdits): DetailsEdits {
+  const { sourceLanguage: _source, targetLanguage: _target, ...rest } = details;
+  return rest;
+}
+
 function withoutAlignment(state: AppState): AppState {
   return { ...state, align: NO_ALIGNMENT, alignment: null };
 }
@@ -216,7 +222,8 @@ function resetText(side: SideData): SideData {
 }
 
 function withInput(side: SideData): SideData {
-  return activeInput(side) === null ? resetText(side) : side;
+  const restored = side.restoredName !== null;
+  return activeInput(side) === null && !restored ? resetText(side) : side;
 }
 
 function metadataLanguage(book: ExtractedBook): string {
@@ -324,11 +331,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         }),
       );
     case "setLanguage":
-      return updateSide(state, action.side, (side) => ({
-        ...side,
-        language: action.language,
-        languageTouched: true,
-      }));
+      return updateSide(
+        { ...state, details: withoutLanguageEdits(state.details) },
+        action.side,
+        (side) => ({
+          ...side,
+          language: action.language,
+          languageTouched: true,
+        }),
+      );
     case "setAutoClean":
       return updateSide(state, action.side, (side) => ({
         ...side,

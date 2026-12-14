@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -168,6 +169,16 @@ def test_txt_gutenberg_boilerplate_is_trimmed(tmp_path: Path) -> None:
     assert extracted.metadata.title is None
 
 
+def test_gutenberg_flag_is_set_by_the_start_marker(tmp_path: Path) -> None:
+    marked = tmp_path / "marked.txt"
+    marked.write_text(f"Junk\n\n{START}\n\nBody one. Body two.\n", encoding="utf-8")
+    plain = tmp_path / "plain.txt"
+    plain.write_text("Body one. Body two.\n\nBody three.\n", encoding="utf-8")
+    assert extract_text(marked, "en").gutenberg is True
+    assert extract_text(marked, "en", auto_clean=False).gutenberg is True
+    assert extract_text(plain, "en").gutenberg is False
+
+
 def test_txt_without_auto_clean_keeps_gutenberg_text(tmp_path: Path) -> None:
     path = tmp_path / "book.txt"
     path.write_text(
@@ -282,6 +293,11 @@ def test_apply_cleaning_remaps_chapter_starts() -> None:
         ChapterStart(3, "C"),
     )
     assert cleaned.metadata.title == "T"
+
+
+def test_apply_cleaning_keeps_the_gutenberg_flag() -> None:
+    flagged = replace(cleaning_input(), gutenberg=True)
+    assert apply_cleaning(flagged, 1, 1, None).gutenberg is True
 
 
 def test_apply_cleaning_keeps_later_start_when_starts_collapse() -> None:

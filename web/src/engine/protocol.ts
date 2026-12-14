@@ -36,6 +36,7 @@ export interface BookMetadata {
   description: string | null;
   cover_media_type: string | null;
   cover_base64: string | null;
+  gutenberg: boolean;
 }
 
 export interface ExtractedBook {
@@ -45,11 +46,17 @@ export interface ExtractedBook {
   removed_sentences: number;
 }
 
+export interface ModelInfo {
+  name: string;
+  dtype: string;
+  maxTokens: number;
+}
+
 export interface RuntimeManifest {
   pyodideVersion: string;
   bibooksWheel: string;
   vecalignWheel: string;
-  model: { name: string; dtype: string };
+  model: ModelInfo;
 }
 
 export type ProgressKind =
@@ -104,6 +111,12 @@ export interface SpeedResult {
   threads: number;
 }
 
+export type SpeedOrigin = "texts" | "builtin";
+
+export interface SpeedRecord extends SpeedResult {
+  origin: SpeedOrigin;
+}
+
 export interface AchievedRate {
   device: EmbeddingDevice;
   rate: number;
@@ -121,7 +134,35 @@ export interface OverlapEstimate {
   speed: SpeedSamples;
 }
 
-export type Request =
+export interface AlignParams {
+  source: string[];
+  target: string[];
+  maxSize: number;
+  device: Device;
+  autoDevice: EmbeddingDevice;
+}
+
+export interface ProbeResult {
+  webgpu: boolean;
+  modelCached: boolean;
+}
+
+export interface LoadResult {
+  device: EmbeddingDevice;
+}
+
+export interface EmbedBatch {
+  vectors: Float32Array<ArrayBuffer>;
+  dim: number;
+  seconds: number;
+}
+
+export interface DeviceChoice {
+  device: Device;
+  autoDevice: EmbeddingDevice;
+}
+
+export type PyRequest =
   | { method: "boot"; baseUrl: string }
   | {
       method: "extractBook";
@@ -131,15 +172,15 @@ export type Request =
       autoClean: boolean;
     }
   | { method: "estimate"; source: string[]; target: string[]; maxSize: number }
-  | { method: "loadModel"; device: Device; autoDevice: EmbeddingDevice }
-  | { method: "speedTest"; speed: SpeedSamples }
+  | { method: "overlaps"; source: string[]; target: string[]; maxSize: number }
   | {
-      method: "align";
+      method: "alignVectors";
       source: string[];
       target: string[];
+      overlaps: string[];
+      vectors: Float32Array;
+      dim: number;
       maxSize: number;
-      device: Device;
-      autoDevice: EmbeddingDevice;
     }
   | {
       method: "buildEpub";
@@ -151,28 +192,61 @@ export type Request =
   | { method: "saveProject"; project: ProjectFile }
   | { method: "openProject"; bytes: Uint8Array };
 
-export type Method = Request["method"];
+export type PyMethod = PyRequest["method"];
 
-export interface Results {
-  boot: null;
+export interface PyResults {
+  boot: ModelInfo;
   extractBook: ExtractedBook;
   estimate: OverlapEstimate;
-  loadModel: null;
-  speedTest: SpeedResult;
-  align: AlignOutput;
+  overlaps: string[];
+  alignVectors: Pair[];
   buildEpub: Uint8Array<ArrayBuffer>;
   alignmentJson: Uint8Array<ArrayBuffer>;
   saveProject: Uint8Array<ArrayBuffer>;
   openProject: ProjectFile;
 }
 
-export interface RequestEnvelope {
+export type EmbedRequest =
+  | { method: "probe"; model: ModelInfo }
+  | {
+      method: "load";
+      model: ModelInfo;
+      device: EmbeddingDevice;
+      fallback: boolean;
+      threads: number;
+    }
+  | { method: "embed"; texts: string[] };
+
+export interface EmbedResults {
+  probe: ProbeResult;
+  load: LoadResult;
+  embed: EmbedBatch;
+}
+
+type HiddenPyMethod = "overlaps" | "alignVectors";
+
+export type Request =
+  | Exclude<PyRequest, { method: HiddenPyMethod | "boot" }>
+  | { method: "boot"; baseUrl: string }
+  | { method: "loadModel"; device: Device; autoDevice: EmbeddingDevice }
+  | { method: "speedTest"; speed: SpeedSamples }
+  | ({ method: "align" } & AlignParams);
+
+export type Method = Request["method"];
+
+export interface Results extends Omit<PyResults, HiddenPyMethod | "boot"> {
+  boot: null;
+  loadModel: null;
+  speedTest: SpeedResult;
+  align: AlignOutput;
+}
+
+export interface RequestEnvelope<R> {
   id: number;
-  request: Request;
+  request: R;
 }
 
 export type WorkerMessage =
   | { type: "progress"; progress: Progress }
-  | { type: "status"; status: EngineStatus }
   | { type: "result"; id: number; data: unknown }
   | { type: "error"; id: number; error: string };

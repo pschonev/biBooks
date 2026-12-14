@@ -1,7 +1,7 @@
 import { Cpu, Download, Gauge } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Engine } from "../engine/useEngine";
-import type { Device, SpeedResult } from "../engine/protocol";
+import type { AchievedRate, Device, SpeedResult } from "../engine/protocol";
 import {
   isModelReady,
   modelText,
@@ -17,6 +17,7 @@ interface EnginePanelProps {
   jobs: Jobs;
   speed: SpeedResult | null;
   device: Device;
+  achieved: AchievedRate | null;
   expanded: boolean;
 }
 
@@ -38,19 +39,32 @@ function Row({ label, value, action }: RowProps) {
   );
 }
 
-function summary(engine: Engine, jobs: Jobs, speed: SpeedResult | null, device: Device) {
+function summary(
+  engine: Engine,
+  jobs: Jobs,
+  speed: SpeedResult | null,
+  device: Device,
+  achieved: AchievedRate | null,
+) {
   const parts = [
     `Reading engine: ${runtimeText(engine.ready, engine.error, engine.progress).toLowerCase()}`,
     `Language model: ${isModelReady(engine.status) ? "ready" : "not downloaded"}`,
-    `Speed: ${speedText(jobs.job, speed, device).toLowerCase()}`,
+    `Speed: ${speedText(jobs.job, speed, device, achieved).toLowerCase()}`,
   ];
   return parts.join(" · ");
 }
 
-export function EnginePanel({ engine, jobs, speed, device, expanded }: EnginePanelProps) {
+export function EnginePanel({
+  engine,
+  jobs,
+  speed,
+  device,
+  achieved,
+  expanded,
+}: EnginePanelProps) {
   if (!expanded) {
     return (
-      <p className={`text-xs ${MUTED}`}>{summary(engine, jobs, speed, device)}</p>
+      <p className={`text-xs ${MUTED}`}>{summary(engine, jobs, speed, device, achieved)}</p>
     );
   }
   const busy = jobs.job !== "idle";
@@ -84,7 +98,7 @@ export function EnginePanel({ engine, jobs, speed, device, expanded }: EnginePan
         />
         <Row
           label="Speed"
-          value={speedText(jobs.job, speed, device)}
+          value={speedText(jobs.job, speed, device, achieved)}
           action={
             <button
               type="button"

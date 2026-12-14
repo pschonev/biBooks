@@ -8,7 +8,12 @@ import {
   stepBlocker,
 } from "./app";
 import { deleteSentences } from "./cleanup";
-import { estimateSeconds, formatDuration, showsCommandLineHint } from "./estimate";
+import {
+  basisText,
+  estimateSeconds,
+  formatDuration,
+  showsCommandLineHint,
+} from "./estimate";
 import { checkFileName, makeInput } from "./files";
 
 const BOOK: ExtractedBook = {
@@ -24,6 +29,7 @@ const BOOK: ExtractedBook = {
     description: null,
     cover_media_type: null,
     cover_base64: null,
+    gutenberg: false,
   },
 };
 
@@ -78,6 +84,21 @@ describe("app reducer", () => {
   });
 });
 
+describe("restored texts", () => {
+  it("survive switching the input mode, but not choosing another file", () => {
+    let state = read(createInitialState("en"), "source");
+    state = { ...state, source: { ...state.source, restoredName: "book.epub" } };
+    state = appReducer(state, { type: "setMode", side: "source", mode: "paste" });
+    expect(state.source.history.present.sentences).toHaveLength(3);
+    state = appReducer(state, {
+      type: "setFile",
+      side: "source",
+      input: makeInput("other.epub", new Uint8Array([1])),
+    });
+    expect(state.source.fileInput?.name).toBe("other.epub");
+  });
+});
+
 describe("step blockers", () => {
   it("explains what is missing on the texts step", () => {
     const initial = createInitialState("en");
@@ -121,10 +142,29 @@ describe("helpers", () => {
       wasm: { passages: 6000, timings },
       webgpu: null,
       threads: 8,
-    };
+      origin: "texts",
+    } as const;
     const measured = estimateSeconds(6000, speed, "auto", 8);
     expect(measured.basis).toBe("test");
     expect(measured.seconds).toBeCloseTo(120);
+  });
+
+  it("only calls a speed test yours when it measured the current texts", () => {
+    const timings = [0.125, 0.375, 0.625, 0.875].map((position) => ({
+      position,
+      size: 64,
+      seconds: 1.28,
+    }));
+    const speed = {
+      wasm: { passages: 6000, timings },
+      webgpu: null,
+      threads: 8,
+      origin: "texts",
+    } as const;
+    expect(estimateSeconds(7000, speed, "auto", 8).basis).toBe("sample");
+    const builtin = { ...speed, origin: "builtin" } as const;
+    expect(estimateSeconds(6000, builtin, "auto", 8).basis).toBe("sample");
+    expect(basisText("sample")).toMatch(/sample text/);
   });
 
   it("prefers the rate achieved in the last run on the same device", () => {

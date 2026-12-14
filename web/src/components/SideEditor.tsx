@@ -1,6 +1,7 @@
-import { type Dispatch, type KeyboardEvent, useId } from "react";
+import { type Dispatch, useId } from "react";
 import type { AppAction, SideData, SideKey } from "../state/app";
 import { useCleanupEditor } from "../useCleanupEditor";
+import { useHistoryShortcut } from "../useHistoryShortcut";
 import { CleanupToolbar } from "./CleanupToolbar";
 import { LineList } from "./LineList";
 import { SearchBox } from "./SearchBox";
@@ -10,34 +11,33 @@ interface SideEditorProps {
   sideKey: SideKey;
   title: string;
   data: SideData;
+  matched: boolean;
+  shortcutsActive: boolean;
+  onActivate: () => void;
   dispatch: Dispatch<AppAction>;
 }
 
-export function SideEditor({ sideKey, title, data, dispatch }: SideEditorProps) {
-  const editor = useCleanupEditor(sideKey, data, dispatch);
+export function SideEditor({
+  sideKey,
+  title,
+  data,
+  matched,
+  shortcutsActive,
+  onActivate,
+  dispatch,
+}: SideEditorProps) {
+  const editor = useCleanupEditor(sideKey, data, dispatch, matched);
+  useHistoryShortcut(shortcutsActive, editor.undo, editor.redo);
   const titleId = useId();
   const draft = editor.chapterDraft;
   const lines = editor.side.sentences.length;
   const chapters = editor.side.chapter_starts.length;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const target = event.target;
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-      return;
-    }
-    if (!(event.metaKey || event.ctrlKey)) return;
-    const key = event.key.toLowerCase();
-    if (key === "z" && event.shiftKey) editor.redo();
-    else if (key === "z") editor.undo();
-    else if (key === "y") editor.redo();
-    else return;
-    event.preventDefault();
-  };
-
   return (
     <section
       aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
+      onFocusCapture={onActivate}
+      onPointerDownCapture={onActivate}
       className={`${CARD} min-w-0 space-y-3`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
