@@ -7,7 +7,13 @@ import {
   createInitialState,
   stepBlocker,
 } from "./app";
-import { deleteSentences, editSentence, markChapter, mergeSentences } from "./cleanup";
+import {
+  deleteSentences,
+  editSentence,
+  markChapter,
+  mergeSentences,
+  restoreDeleted,
+} from "./cleanup";
 import { checkCoverFile, coverMediaType } from "./details";
 import { BAD_PROJECT_MESSAGE, friendlyError } from "./errors";
 import { toProjectFile } from "./projectFile";
@@ -97,6 +103,7 @@ describe("project file", () => {
     expect(Object.keys(file.source).sort()).toEqual([
       "chapter_starts",
       "cleanup",
+      "deleted",
       "file_name",
       "language",
       "original_text",
@@ -209,6 +216,50 @@ describe("project file", () => {
     expect(restored.alignment?.present).toEqual(file.alignment);
     expect(restored.settings.layout).toBe("side-by-side");
     expect(restored.cover).toEqual({ kind: "file", image: { mediaType: "image/png", base64: "AAAA" } });
+  });
+
+  it("round-trips deleted lines and defaults them for older files", () => {
+    let state = aligned();
+    const deleted = deleteSentences(state.source.history.present, [1, 2]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: deleted } });
+    const file = toProjectFile(state);
+    expect(file.source.deleted).toEqual([
+      { position: 1, text: "Two." },
+      { position: 1, text: "Three." },
+    ]);
+    expect(file.target.deleted).toEqual([]);
+
+    const restored = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: structuredClone(file),
+    });
+    expect(toProjectFile(restored)).toEqual(file);
+    expect(restored.source.history.present.deleted).toEqual(file.source.deleted);
+
+    const { deleted: _deleted, ...older } = file.source;
+    const legacy = restoreProject({ ...file, source: older as typeof file.source });
+    expect(legacy.source.history.present.deleted).toEqual([]);
+  });
+
+  it("keeps the alignment when deleted lines are restored", () => {
+    let state = aligned();
+    const deleted = deleteSentences(state.source.history.present, [3]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: deleted } });
+    const restoredSide = restoreDeleted(state.source.history.present, [0]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: restoredSide } });
+    expect(state.source.history.present.sentences).toEqual(BOOK.sentences);
+    expect(state.alignment?.present.map((p) => p.source)).toEqual([[0], [1, 2], [3]]);
+    expect(state.alignment?.present[2]).toMatchObject({ target: [], manual: true });
+  });
+
+  it("keeps the alignment through undo and redo of a delete", () => {
+    let state = aligned();
+    const deleted = deleteSentences(state.source.history.present, [3]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: deleted } });
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "undo" } });
+    expect(state.alignment?.present.map((p) => p.source)).toEqual([[0], [1, 2], [3]]);
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "redo" } });
+    expect(state.alignment?.present.map((p) => p.source)).toEqual([[0], [1, 2]]);
   });
 
   it("opens a project without an alignment at the clean-up step", () => {

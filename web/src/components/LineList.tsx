@@ -1,9 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { CleanupEditor } from "../useCleanupEditor";
 import { chapterTitleAt } from "../state/actions";
+import { range } from "../state/cleanup";
+import { type DisplayRow, buildDisplayRows, rowOfLine } from "../state/displayRows";
 import { clickSelection, moveActive } from "../state/selection";
-import { EditRow, LineRow } from "./LineRow";
+import { DeletedRow, DeletedRunRow, EditRow, LineRow } from "./LineRow";
 import { FOCUS } from "./ui";
 
 interface LineListProps {
@@ -14,24 +16,49 @@ interface LineListProps {
 const ESTIMATED_ROW_HEIGHT = 56;
 const OVERSCAN = 12;
 
+function rowKey(row: DisplayRow): string {
+  switch (row.kind) {
+    case "line":
+      return `line-${row.index}`;
+    case "deleted":
+      return `deleted-${row.deletedIndex}`;
+    case "run":
+      return `run-${row.position}`;
+  }
+}
+
 export function LineList({ editor, label }: LineListProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set<number>());
   const { side, selection } = editor;
   const count = side.sentences.length;
+  const rows = useMemo(
+    () => buildDisplayRows(count, side.deleted, expanded),
+    [count, side.deleted, expanded],
+  );
 
   const virtualizer = useVirtualizer({
-    count,
+    count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    getItemKey: (index) => rowKey(rows[index]),
     overscan: OVERSCAN,
   });
 
   const { active } = selection;
   useEffect(() => {
-    if (active !== null && active < count) {
-      virtualizer.scrollToIndex(active, { align: "auto" });
-    }
+    if (active === null || active >= count) return;
+    const row = rowOfLine(rows, active);
+    if (row !== -1) virtualizer.scrollToIndex(row, { align: "auto" });
   }, [active, count, virtualizer]);
+
+  const toggle = (position: number) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(position)) next.delete(position);
+      else next.add(position);
+      return next;
+    });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -55,6 +82,54 @@ export function LineList({ editor, label }: LineListProps) {
     }
   };
 
+  const renderRow = (row: DisplayRow) => {
+    switch (row.kind) {
+      case "deleted":
+        return (
+          <DeletedRow
+            text={side.deleted[row.deletedIndex].text}
+            onRestore={() => editor.restore([row.deletedIndex])}
+          />
+        );
+      case "run":
+        return (
+          <DeletedRunRow
+            count={row.count}
+            open={row.open}
+            onToggle={() => toggle(row.position)}
+            onRestoreAll={() => editor.restore(range(row.first, row.first + row.count))}
+          />
+        );
+      case "line":
+        return editor.editing === row.index ? (
+          <EditRow
+            index={row.index}
+            text={side.sentences[row.index]}
+            onSave={editor.saveEdit}
+            onCancel={editor.cancelEdit}
+            onSplit={editor.splitEditing}
+          />
+        ) : (
+          <LineRow
+            index={row.index}
+            text={side.sentences[row.index]}
+            selected={selection.selected.has(row.index)}
+            matched={editor.matches.has(row.index)}
+            chapterTitle={chapterTitleAt(side, row.index)}
+            onSelect={(index, event) =>
+              editor.setSelection(
+                clickSelection(selection, index, {
+                  shift: event.shiftKey,
+                  toggle: event.metaKey || event.ctrlKey,
+                }),
+              )
+            }
+            onEdit={editor.startEditAt}
+          />
+        );
+    }
+  };
+
   return (
     <div
       ref={scroller}
@@ -65,7 +140,7 @@ export function LineList({ editor, label }: LineListProps) {
       onKeyDown={onKeyDown}
       className={`h-[60vh] min-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 ${FOCUS}`}
     >
-      {count === 0 ? (
+      {rows.length === 0 ? (
         <p className="p-4 text-sm text-slate-600 dark:text-slate-400">
           No lines left. Use Undo to bring them back.
         </p>
@@ -79,32 +154,7 @@ export function LineList({ editor, label }: LineListProps) {
               className="absolute left-0 top-0 w-full"
               style={{ transform: `translateY(${item.start}px)` }}
             >
-              {editor.editing === item.index ? (
-                <EditRow
-                  index={item.index}
-                  text={side.sentences[item.index]}
-                  onSave={editor.saveEdit}
-                  onCancel={editor.cancelEdit}
-                  onSplit={editor.splitEditing}
-                />
-              ) : (
-                <LineRow
-                  index={item.index}
-                  text={side.sentences[item.index]}
-                  selected={selection.selected.has(item.index)}
-                  matched={editor.matches.has(item.index)}
-                  chapterTitle={chapterTitleAt(side, item.index)}
-                  onSelect={(index, event) =>
-                    editor.setSelection(
-                      clickSelection(selection, index, {
-                        shift: event.shiftKey,
-                        toggle: event.metaKey || event.ctrlKey,
-                      }),
-                    )
-                  }
-                  onEdit={editor.startEditAt}
-                />
-              )}
+              {renderRow(rows[item.index])}
             </div>
           ))}
         </div>

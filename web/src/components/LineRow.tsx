@@ -1,6 +1,6 @@
-import { Bookmark } from "lucide-react";
+import { Bookmark, RotateCcw } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
-import { BUTTON_SMALL, INPUT } from "./ui";
+import { BUTTON_SMALL, INPUT, MUTED } from "./ui";
 
 interface LineRowProps {
   index: number;
@@ -49,6 +49,53 @@ export function LineRow({
         )}
         <p className="break-words">{text}</p>
       </div>
+    </div>
+  );
+}
+
+const DELETED_ROW =
+  "flex items-start gap-3 border-b border-slate-100 px-3 py-2 text-sm dark:border-slate-900";
+const ICON = "h-3.5 w-3.5";
+
+interface DeletedRowProps {
+  text: string;
+  onRestore: () => void;
+}
+
+export function DeletedRow({ text, onRestore }: DeletedRowProps) {
+  return (
+    <div className={DELETED_ROW}>
+      <span className="w-12 shrink-0" aria-hidden="true" />
+      <p className={`min-w-0 flex-1 break-words line-through opacity-50 ${MUTED}`}>
+        {text}
+      </p>
+      <button type="button" onClick={onRestore} className={BUTTON_SMALL}>
+        <RotateCcw className={ICON} aria-hidden="true" />
+        Restore
+      </button>
+    </div>
+  );
+}
+
+interface DeletedRunRowProps {
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  onRestoreAll: () => void;
+}
+
+export function DeletedRunRow({ count, open, onToggle, onRestoreAll }: DeletedRunRowProps) {
+  return (
+    <div className={DELETED_ROW}>
+      <span className="w-12 shrink-0" aria-hidden="true" />
+      <p className={`min-w-0 flex-1 ${MUTED}`}>{count.toLocaleString()} lines deleted</p>
+      <button type="button" onClick={onToggle} aria-expanded={open} className={BUTTON_SMALL}>
+        {open ? "Hide" : "Show"}
+      </button>
+      <button type="button" onClick={onRestoreAll} className={BUTTON_SMALL}>
+        <RotateCcw className={ICON} aria-hidden="true" />
+        Restore all
+      </button>
     </div>
   );
 }

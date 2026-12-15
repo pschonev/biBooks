@@ -60,6 +60,10 @@ class UnmarkChapter(msgspec.Struct, frozen=True, tag="unmark_chapter"):
     index: int
 
 
+class RestoreSentences(msgspec.Struct, frozen=True, tag="restore_sentences"):
+    indices: list[int]
+
+
 CleanupStep = (
     SkipStart
     | SkipEnd
@@ -70,12 +74,18 @@ CleanupStep = (
     | SplitSentence
     | MarkChapter
     | UnmarkChapter
+    | RestoreSentences
 )
 
 
 class ChapterStartDTO(msgspec.Struct, frozen=True, kw_only=True):
     sentence_index: int
     title: str
+
+
+class DeletedLineDTO(msgspec.Struct, frozen=True, kw_only=True):
+    position: int
+    text: str
 
 
 class ProjectSide(msgspec.Struct, frozen=True, kw_only=True):
@@ -85,6 +95,7 @@ class ProjectSide(msgspec.Struct, frozen=True, kw_only=True):
     cleanup: list[CleanupStep] = msgspec.field(default_factory=list)
     sentences: list[str]
     chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
+    deleted: list[DeletedLineDTO] = msgspec.field(default_factory=list)
 
 
 class ProjectPair(msgspec.Struct, frozen=True, kw_only=True):
@@ -169,12 +180,21 @@ def validate_chapter_starts(side: ProjectSide, name: str) -> None:
             raise ValueError(msg)
 
 
+def validate_deleted(side: ProjectSide, name: str) -> None:
+    for line in side.deleted:
+        if not 0 <= line.position <= len(side.sentences):
+            msg = f"{name} deleted line {line.text!r} has position {line.position}, outside 0..{len(side.sentences)}"
+            raise ValueError(msg)
+
+
 def validate_project(project: ProjectFile) -> None:
     validate_alignment(
         project.alignment, len(project.source.sentences), len(project.target.sentences)
     )
     validate_chapter_starts(project.source, "source")
     validate_chapter_starts(project.target, "target")
+    validate_deleted(project.source, "source")
+    validate_deleted(project.target, "target")
 
 
 def load_project(data: bytes) -> ProjectFile:
