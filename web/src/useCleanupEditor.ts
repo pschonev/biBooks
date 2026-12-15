@@ -7,22 +7,22 @@ import {
 import {
   type Availability,
   availability,
-  chapterTitleAt,
   singleIndex,
 } from "./state/actions";
 import {
   deleteSentences,
   editSentence,
-  markChapter,
   mergeSentences,
   skipEnd,
   skipStart,
   splitEdited,
+  titleToChapter,
   unmarkChapter,
 } from "./state/cleanup";
 import { canRedo, canUndo, historyReducer } from "./state/history";
 import { MATCHED_WARNING } from "./state/messages";
 import type { SideState } from "./state/project";
+import { canKeepAlignment } from "./state/remap";
 import {
   type Direction,
   type SearchResult,
@@ -39,7 +39,7 @@ import {
 } from "./state/selection";
 
 export interface ChapterDraft {
-  index: number;
+  indices: number[];
   title: string;
 }
 
@@ -121,8 +121,9 @@ export function useCleanupEditor(
       const next = change(side);
       setError(null);
       if (next === side) return true;
-      const changesText = next.sentences !== side.sentences;
-      if (matched && changesText && !window.confirm(MATCHED_WARNING)) return false;
+      const dropsMatching =
+        next.sentences !== side.sentences && !canKeepAlignment(side, next);
+      if (matched && dropsMatching && !window.confirm(MATCHED_WARNING)) return false;
       dispatch({
         type: "edit",
         side: sideKey,
@@ -149,6 +150,7 @@ export function useCleanupEditor(
 
   const keepSelection = (next: SideState): Selection =>
     only === null ? NO_SELECTION : nearestSelection(next, only);
+  const can = availability(side, selected);
 
   return {
     side,
@@ -161,7 +163,7 @@ export function useCleanupEditor(
     search,
     matches,
     matchPosition: matchPosition(search.indices, selection.active),
-    can: availability(side, selected),
+    can,
     undoable: canUndo(data.history),
     redoable: canRedo(data.history),
     error,
@@ -240,11 +242,11 @@ export function useCleanupEditor(
       commit((current) => mergeSentences(current, only), keepSelection);
     },
     startChapter: () => {
-      if (only === null) return;
+      if (!can.chapter) return;
       setEditing(null);
       setChapterDraft({
-        index: only,
-        title: chapterTitleAt(side, only) ?? side.sentences[only],
+        indices: selected,
+        title: selected.map((i) => side.sentences[i]).join(" "),
       });
     },
     cancelChapter: () => setChapterDraft(null),
@@ -252,11 +254,11 @@ export function useCleanupEditor(
       setChapterDraft((draft) => (draft === null ? null : { ...draft, title })),
     saveChapter: () => {
       if (chapterDraft === null) return;
-      const { index, title } = chapterDraft;
+      const { indices, title } = chapterDraft;
       if (
         commit(
-          (current) => markChapter(current, index, title),
-          () => selectIndices([index]),
+          (current) => titleToChapter(current, indices, title),
+          (next) => nearestSelection(next, indices[0]),
         )
       ) {
         setChapterDraft(null);

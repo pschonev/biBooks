@@ -8,8 +8,10 @@ import { EnginePanel } from "./components/EnginePanel";
 import { Footer } from "./components/Footer";
 import { ResumeBanner } from "./components/ResumeBanner";
 import { ReviewStep } from "./components/ReviewStep";
+import { Screen } from "./components/Screen";
 import { Stepper } from "./components/Stepper";
 import { TextsStep } from "./components/TextsStep";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, MUTED } from "./components/ui";
 import { useEngine } from "./engine/useEngine";
 import {
@@ -45,14 +47,14 @@ export default function App() {
 
   if (!engine.hasBooted || engine.client === null) {
     return (
-      <>
+      <Screen>
         <BootScreen
           progress={engine.progress}
           error={engine.error}
           onRetry={engine.restart}
         />
         <Footer />
-      </>
+      </Screen>
     );
   }
 
@@ -69,9 +71,12 @@ export default function App() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-5 sm:px-6">
+    <Screen wide={state.step === "details"}>
       <header className="mb-6 space-y-4">
-        <p className="text-xl font-semibold tracking-tight">biBooks</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xl font-semibold tracking-tight">biBooks</p>
+          <ThemeToggle />
+        </div>
         <Stepper
           state={state}
           onGoto={(step) => dispatch({ type: "goto", step })}
@@ -97,7 +102,9 @@ export default function App() {
         {state.step === "review" && alignment !== null && (
           <ReviewStep state={state} history={alignment} dispatch={dispatch} />
         )}
-        {state.step === "details" && <DetailsStep state={state} dispatch={dispatch} />}
+        {state.step === "details" && (
+          <DetailsStep state={state} dispatch={dispatch} client={engine.client} />
+        )}
         {state.step === "download" && (
           <DownloadStep
             state={state}
@@ -151,6 +158,6 @@ export default function App() {
         </nav>
       </main>
       <Footer />
-    </div>
+    </Screen>
   );
 }

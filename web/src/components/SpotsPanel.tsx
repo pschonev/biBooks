@@ -57,11 +57,11 @@ export function SpotsPanel({
                 type="button"
                 aria-current={spot === activeSpot ? "true" : undefined}
                 onClick={() => onGo(index)}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-900 ${FOCUS} ${spot === activeSpot ? "bg-indigo-50 dark:bg-indigo-950/40" : ""}`}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-900 ${FOCUS} ${spot === activeSpot ? "bg-indigo-100 font-medium" : ""}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${spot.kind === "unmatched" ? "bg-slate-400" : "bg-amber-500"}`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${spot.kind === "unmatched" ? "bg-slate-500" : "bg-signal-warn"}`}
                 />
                 {describeSpot(spot)}
               </button>

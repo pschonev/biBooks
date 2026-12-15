@@ -1,6 +1,6 @@
-import type { ChapterStart, CleanupStep, SideState } from "./project";
+import type { ChapterStart, CleanupStep, DeletedLine, SideState } from "./project";
 
-function lowerBound(sorted: readonly number[], value: number): number {
+export function lowerBound(sorted: readonly number[], value: number): number {
   let low = 0;
   let high = sorted.length;
   while (low < high) {
@@ -9,6 +9,10 @@ function lowerBound(sorted: readonly number[], value: number): number {
     else high = mid;
   }
   return low;
+}
+
+export function range(start: number, stop: number): number[] {
+  return Array.from({ length: Math.max(stop - start, 0) }, (_, i) => start + i);
 }
 
 function assertIndex(side: SideState, index: number): void {
@@ -25,15 +29,10 @@ function assertCount(count: number): void {
 
 function withStep(
   side: SideState,
-  sentences: string[],
-  chapterStarts: ChapterStart[],
   step: CleanupStep,
+  changes: Partial<SideState>,
 ): SideState {
-  return {
-    sentences,
-    chapter_starts: chapterStarts,
-    cleanup: [...side.cleanup, step],
-  };
+  return { ...side, ...changes, cleanup: [...side.cleanup, step] };
 }
 
 function sortedStarts(starts: readonly ChapterStart[]): ChapterStart[] {
@@ -54,6 +53,23 @@ function remapToKept(
     .map(([sentence_index, title]) => ({ sentence_index, title }));
 }
 
+function deletedAfter(side: SideState, doomed: readonly number[]): DeletedLine[] {
+  const earlier = side.deleted.map((line) => ({
+    order: line.position - 0.5,
+    line: { ...line, position: line.position - lowerBound(doomed, line.position) },
+  }));
+  const fresh = doomed.map((index) => ({
+    order: index,
+    line: {
+      position: index - lowerBound(doomed, index),
+      text: side.sentences[index],
+    },
+  }));
+  return [...earlier, ...fresh]
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => entry.line);
+}
+
 export function deleteSentences(
   side: SideState,
   indices: readonly number[],
@@ -65,22 +81,29 @@ export function deleteSentences(
   const kept = side.sentences.flatMap((_, i) => (drop.has(i) ? [] : [i]));
   return withStep(
     side,
-    kept.map((i) => side.sentences[i]),
-    remapToKept(side.chapter_starts, kept),
     { type: "delete_sentences", indices: doomed },
+    {
+      sentences: kept.map((i) => side.sentences[i]),
+      chapter_starts: remapToKept(side.chapter_starts, kept),
+      deleted: deletedAfter(side, doomed),
+    },
   );
 }
 
 export function skipStart(side: SideState, count: number): SideState {
   assertCount(count);
   if (count === 0) return side;
+  const doomed = range(0, Math.min(count, side.sentences.length));
   return withStep(
     side,
-    side.sentences.slice(count),
-    sortedStarts(side.chapter_starts)
-      .filter((s) => s.sentence_index >= count)
-      .map((s) => ({ ...s, sentence_index: s.sentence_index - count })),
     { type: "skip_start", n: count },
+    {
+      sentences: side.sentences.slice(count),
+      chapter_starts: sortedStarts(side.chapter_starts)
+        .filter((s) => s.sentence_index >= count)
+        .map((s) => ({ ...s, sentence_index: s.sentence_index - count })),
+      deleted: deletedAfter(side, doomed),
+    },
   );
 }
 
@@ -90,9 +113,56 @@ export function skipEnd(side: SideState, count: number): SideState {
   const stop = Math.max(side.sentences.length - count, 0);
   return withStep(
     side,
-    side.sentences.slice(0, stop),
-    sortedStarts(side.chapter_starts).filter((s) => s.sentence_index < stop),
     { type: "skip_end", n: count },
+    {
+      sentences: side.sentences.slice(0, stop),
+      chapter_starts: sortedStarts(side.chapter_starts).filter(
+        (s) => s.sentence_index < stop,
+      ),
+      deleted: deletedAfter(side, range(stop, side.sentences.length)),
+    },
+  );
+}
+
+export function restoreDeleted(
+  side: SideState,
+  which: readonly number[],
+): SideState {
+  const chosen = [...new Set(which)].sort((a, b) => a - b);
+  for (const a of chosen) {
+    if (!Number.isInteger(a) || a < 0 || a >= side.deleted.length) {
+      throw new RangeError(`Deleted line ${a + 1} does not exist`);
+    }
+  }
+  if (chosen.length === 0) return side;
+  const restored = chosen.map((a) => side.deleted[a]);
+  const positions = restored.map((line) => line.position);
+  const front: string[] = [];
+  let next = 0;
+  for (const line of restored) {
+    while (next < line.position) front.push(side.sentences[next++]);
+    front.push(line.text);
+  }
+  const picked = new Set(chosen);
+  return withStep(
+    side,
+    {
+      type: "restore_sentences",
+      indices: restored.map((line, j) => line.position + j),
+    },
+    {
+      sentences: front.concat(side.sentences.slice(next)),
+      chapter_starts: side.chapter_starts.map((s) => ({
+        ...s,
+        sentence_index:
+          s.sentence_index + lowerBound(positions, s.sentence_index + 1),
+      })),
+      deleted: side.deleted.flatMap((line, a) =>
+        picked.has(a)
+          ? []
+          : [{ ...line, position: line.position + lowerBound(chosen, a) }],
+      ),
+    },
   );
 }
 
@@ -107,9 +177,8 @@ export function editSentence(
   if (next === side.sentences[index]) return side;
   return withStep(
     side,
-    side.sentences.with(index, next),
-    side.chapter_starts,
     { type: "edit_sentence", index, text: next },
+    { sentences: side.sentences.with(index, next) },
   );
 }
 
@@ -126,10 +195,17 @@ export function mergeSentences(side: SideState, index: number): SideState {
         ? { ...s, sentence_index: s.sentence_index - 1 }
         : s,
     );
-  return withStep(side, side.sentences.toSpliced(index, 2, merged), starts, {
-    type: "merge_sentences",
-    index,
-  });
+  return withStep(
+    side,
+    { type: "merge_sentences", index },
+    {
+      sentences: side.sentences.toSpliced(index, 2, merged),
+      chapter_starts: starts,
+      deleted: side.deleted.map((line) =>
+        line.position > index + 1 ? { ...line, position: line.position - 1 } : line,
+      ),
+    },
+  );
 }
 
 export function splitSentence(
@@ -147,11 +223,17 @@ export function splitSentence(
   const starts = side.chapter_starts.map((s) =>
     s.sentence_index > index ? { ...s, sentence_index: s.sentence_index + 1 } : s,
   );
-  return withStep(side, side.sentences.toSpliced(index, 1, first, second), starts, {
-    type: "split_sentence",
-    index,
-    at,
-  });
+  return withStep(
+    side,
+    { type: "split_sentence", index, at },
+    {
+      sentences: side.sentences.toSpliced(index, 1, first, second),
+      chapter_starts: starts,
+      deleted: side.deleted.map((line) =>
+        line.position > index ? { ...line, position: line.position + 1 } : line,
+      ),
+    },
+  );
 }
 
 export function splitEdited(
@@ -179,10 +261,27 @@ export function markChapter(
   const others = side.chapter_starts.filter((s) => s.sentence_index !== index);
   return withStep(
     side,
-    side.sentences,
-    sortedStarts([...others, { sentence_index: index, title: name }]),
     { type: "mark_chapter", index, title: name },
+    { chapter_starts: sortedStarts([...others, { sentence_index: index, title: name }]) },
   );
+}
+
+export function titleToChapter(
+  side: SideState,
+  indices: readonly number[],
+  title: string,
+): SideState {
+  const doomed = [...new Set(indices)].sort((a, b) => a - b);
+  if (doomed.length === 0) throw new RangeError("Select the lines to use as the title");
+  if (doomed.some((index, i) => i > 0 && index !== doomed[i - 1] + 1)) {
+    throw new RangeError("Select lines that follow each other");
+  }
+  for (const index of doomed) assertIndex(side, index);
+  if (doomed[doomed.length - 1] + 1 >= side.sentences.length) {
+    throw new RangeError("There is no line after the title to start the chapter");
+  }
+  const name = title.trim() || doomed.map((i) => side.sentences[i]).join(" ");
+  return markChapter(deleteSentences(side, doomed), doomed[0], name);
 }
 
 export function unmarkChapter(side: SideState, index: number): SideState {
@@ -190,8 +289,7 @@ export function unmarkChapter(side: SideState, index: number): SideState {
   if (!side.chapter_starts.some((s) => s.sentence_index === index)) return side;
   return withStep(
     side,
-    side.sentences,
-    side.chapter_starts.filter((s) => s.sentence_index !== index),
     { type: "unmark_chapter", index },
+    { chapter_starts: side.chapter_starts.filter((s) => s.sentence_index !== index) },
   );
 }

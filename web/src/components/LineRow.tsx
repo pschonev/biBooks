@@ -22,7 +22,7 @@ export function LineRow({
   onEdit,
 }: LineRowProps) {
   const tint = selected
-    ? "bg-indigo-100 dark:bg-indigo-950"
+    ? "bg-indigo-100 shadow-[inset_3px_0_0_var(--color-indigo-600)]"
     : matched
       ? "bg-amber-100 dark:bg-amber-950/50"
       : "hover:bg-slate-50 dark:hover:bg-slate-900";
@@ -37,12 +37,12 @@ export function LineRow({
       onDoubleClick={() => onEdit(index)}
       className={`flex cursor-pointer gap-3 border-b border-slate-100 px-3 py-2 text-sm dark:border-slate-900 ${tint}`}
     >
-      <span className="w-12 shrink-0 text-right tabular-nums text-slate-500">
+      <span className="w-12 shrink-0 text-right tabular-nums text-slate-600 dark:text-slate-400">
         {index + 1}
       </span>
       <div className="min-w-0 flex-1">
         {chapterTitle !== null && (
-          <span className="mb-1 inline-flex max-w-full items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-medium text-white">
+          <span className="mb-1 inline-flex max-w-full items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-medium text-screen">
             <Bookmark className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span className="truncate">Chapter: {chapterTitle}</span>
           </span>
@@ -77,7 +77,7 @@ export function EditRow({ index, text, onSave, onCancel, onSplit }: EditRowProps
   };
 
   return (
-    <div className="space-y-2 border-b border-slate-100 bg-indigo-50 px-3 py-2 dark:border-slate-900 dark:bg-indigo-950/40">
+    <div className="space-y-2 border-b border-slate-100 bg-indigo-50 px-3 py-2 dark:border-slate-900">
       <label htmlFor={`edit-line-${index}`} className="text-xs font-medium">
         Editing line {index + 1}. Press Enter to save or Esc to cancel.
       </label>

@@ -28,8 +28,8 @@ const EDITS_WARNING =
 function modeClass(selected: boolean): string {
   const base = `flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${FOCUS}`;
   return selected
-    ? `${base} bg-white shadow-sm dark:bg-slate-800`
-    : `${base} text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100`;
+    ? `${base} border border-slate-500 bg-white shadow-sm dark:border-slate-400 dark:bg-slate-800`
+    : `${base} border border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100`;
 }
 
 function CleaningNote({
@@ -174,10 +174,10 @@ export function SidePanel({
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 text-center ${dragging ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40" : "border-slate-300 dark:border-slate-700"}`}
+          className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 text-center ${dragging ? "border-indigo-600 bg-indigo-50" : "border-slate-300 dark:border-slate-700"}`}
         >
           {side.fileInput === null ? (
-            <Upload className="h-8 w-8 text-slate-500" aria-hidden="true" />
+            <Upload className="h-8 w-8 text-slate-600 dark:text-slate-400" aria-hidden="true" />
           ) : (
             <FileText className="h-8 w-8 text-indigo-600" aria-hidden="true" />
           )}

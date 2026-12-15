@@ -70,6 +70,22 @@ def test_project_round_trips_with_stable_bytes() -> None:
     assert b'"version":1' in data
 
 
+def test_approved_pairs_round_trip_and_default_to_false() -> None:
+    project = make_project(
+        [
+            pair([0], [0]),
+            ProjectPair(source=[1, 2], target=[1], score=None, approved=True),
+        ]
+    )
+    reloaded = load_project(dump_project(project))
+    assert [p.approved for p in reloaded.alignment] == [False, True]
+    data = msgspec.json.decode(dump_project(project))
+    for entry in data["alignment"]:
+        del entry["approved"]
+    older = load_project(msgspec.json.encode(data))
+    assert [p.approved for p in older.alignment] == [False, False]
+
+
 def test_cleanup_steps_decode_by_tag() -> None:
     data = msgspec.json.encode(
         {
@@ -228,3 +244,9 @@ def test_project_without_stress_setting_loads_with_default() -> None:
     data = msgspec.json.decode(dump_project(make_project()))
     del data["settings"]["stress"]
     assert not load_project(msgspec.json.encode(data)).settings.stress
+
+
+def test_project_without_join_short_setting_loads_with_default() -> None:
+    data = msgspec.json.decode(dump_project(make_project()))
+    data["settings"].pop("join_short_pairs", None)
+    assert not load_project(msgspec.json.encode(data)).settings.join_short_pairs

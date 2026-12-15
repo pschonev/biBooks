@@ -19,6 +19,7 @@ export function pairsFromEngine(pairs: readonly Pair[]): ProjectPair[] {
     target: [...p.target_indices],
     score: p.score,
     manual: false,
+    approved: false,
   }));
 }
 
@@ -94,7 +95,7 @@ export function assertValidAlignment(
   if (problem !== null) throw new Error(problem);
 }
 
-export type EditKind = "previous" | "next" | "join" | "split" | "separate";
+export type EditKind = "previous" | "next" | "join" | "split" | "separate" | "approve";
 
 export function clampSelection(selection: number | null, count: number): number | null {
   if (selection === null || count === 0) return null;
@@ -123,11 +124,20 @@ function withSide(pair: ProjectPair, side: PairSide, indices: number[]): Project
     target: side === "target" ? indices : pair.target,
     score: null,
     manual: true,
+    approved: false,
   };
 }
 
 function touched(source: number[], target: number[]): ProjectPair {
-  return { source, target, score: null, manual: true };
+  return { source, target, score: null, manual: true, approved: false };
+}
+
+export function setApproved(
+  pairs: readonly ProjectPair[],
+  index: number,
+  approved: boolean,
+): ProjectPair[] {
+  return pairs.with(index, { ...assertPair(pairs, index), approved });
 }
 
 function dropEmpty(pairs: ProjectPair[]): ProjectPair[] {

@@ -53,14 +53,18 @@ export function SideEditor({
       <SearchBox editor={editor} />
       {draft !== null && (
         <form
-          className="flex flex-wrap items-end gap-2 rounded-lg bg-indigo-50 p-3 dark:bg-indigo-950/40"
+          className="flex flex-wrap items-end gap-2 rounded-lg bg-indigo-50 p-3"
           onSubmit={(event) => {
             event.preventDefault();
             editor.saveChapter();
           }}
         >
           <label className="min-w-40 flex-1 text-sm font-medium">
-            Chapter title for line {draft.index + 1}
+            Chapter title (replaces{" "}
+            {draft.indices.length === 1
+              ? `line ${draft.indices[0] + 1}`
+              : `lines ${draft.indices[0] + 1} to ${draft.indices[draft.indices.length - 1] + 1}`}
+            )
             <input
               type="text"
               value={draft.title}
@@ -73,7 +77,7 @@ export function SideEditor({
             />
           </label>
           <button type="submit" className={BUTTON_SMALL}>
-            Save chapter
+            Create chapter
           </button>
           <button type="button" onClick={editor.cancelChapter} className={BUTTON_SMALL}>
             Cancel

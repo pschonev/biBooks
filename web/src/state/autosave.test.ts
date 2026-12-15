@@ -48,7 +48,7 @@ describe("autosave", () => {
     const project = toProjectFile(loaded());
     const broken = {
       ...project,
-      alignment: [{ source: [0], target: [0], score: 0.1, manual: false }],
+      alignment: [{ source: [0], target: [0], score: 0.1, manual: false, approved: false }],
     };
     expect(parseAutosave(makeAutosave(broken, 1))).toBeNull();
   });

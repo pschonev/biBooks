@@ -11,7 +11,7 @@ export interface StageInfo {
 
 export const STAGES: readonly StageInfo[] = [
   { id: "prepare", label: "Preparing" },
-  { id: "model", label: "Downloading language model" },
+  { id: "model", label: "Loading language model" },
   { id: "embed", label: "Analysing sentences" },
   { id: "match", label: "Matching sentences" },
 ];
@@ -19,26 +19,27 @@ export const STAGES: readonly StageInfo[] = [
 export interface AlignView {
   stage: StageId;
   label: string;
-  overall: number | null;
+  overall: number;
   note: string;
 }
 
-const PREPARE_WEIGHT = 0.03;
+const PREPARE_WEIGHT = 0;
 const MODEL_WEIGHT = 0.12;
 const EMBED_WEIGHT = 0.8;
 const MODEL_START = PREPARE_WEIGHT;
 const EMBED_START = MODEL_START + MODEL_WEIGHT;
+const MATCH_START = EMBED_START + EMBED_WEIGHT;
 
 const PREPARING: AlignView = {
   stage: "prepare",
   label: "Preparing",
-  overall: null,
+  overall: 0,
   note: "Splitting your texts into passages to compare.",
 };
 const MATCHING: AlignView = {
   stage: "match",
   label: "Matching sentences",
-  overall: null,
+  overall: MATCH_START,
   note: "Almost there. This can take a little while for a whole book.",
 };
 const FINISHED: AlignView = {
@@ -48,8 +49,8 @@ const FINISHED: AlignView = {
   note: "",
 };
 
-function scaled(start: number, weight: number, fraction: number | null): number | null {
-  return fraction === null ? null : start + weight * fraction;
+function scaled(start: number, weight: number, fraction: number | null): number {
+  return start + weight * (fraction ?? 0);
 }
 
 function modelView(progress: Progress): AlignView {

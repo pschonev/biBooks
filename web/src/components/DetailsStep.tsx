@@ -1,15 +1,18 @@
 import { type Dispatch, type ReactNode, useId } from "react";
+import type { EngineClient } from "../engine/client";
 import type { AppAction, AppState } from "../state/app";
 import { type DetailsEdits, resolveDetails } from "../state/details";
 import { STRESS_LANGUAGE } from "../state/stress";
 import { CoverPicker } from "./CoverPicker";
 import { LanguagePicker } from "./LanguagePicker";
 import { LayoutPicker } from "./LayoutPicker";
+import { LayoutPreview } from "./LayoutPreview";
 import { CARD, FOCUS, INPUT, LINK, MUTED } from "./ui";
 
 interface DetailsStepProps {
   state: AppState;
   dispatch: Dispatch<AppAction>;
+  client: EngineClient | null;
 }
 
 interface FieldProps {
@@ -31,7 +34,7 @@ function Field({ label, hint, children }: FieldProps) {
   );
 }
 
-export function DetailsStep({ state, dispatch }: DetailsStepProps) {
+export function DetailsStep({ state, dispatch, client }: DetailsStepProps) {
   const details = resolveDetails(state.source, state.target, state.details);
   const chapters = state.source.history.present.chapter_starts.length;
   const set = (edits: DetailsEdits) => dispatch({ type: "setDetails", edits });
@@ -46,6 +49,8 @@ export function DetailsStep({ state, dispatch }: DetailsStepProps) {
         </p>
       </div>
 
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="space-y-4">
       <section aria-label="About the book" className={`${CARD} space-y-4`}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Title (required)">
@@ -122,11 +127,32 @@ export function DetailsStep({ state, dispatch }: DetailsStepProps) {
         />
       </section>
 
+      <section aria-label="Cover" className={CARD}>
+        <CoverPicker state={state} dispatch={dispatch} />
+      </section>
+
       <section aria-label="Layout and chapters" className={`${CARD} space-y-4`}>
         <LayoutPicker
           value={state.settings.layout}
           onChange={(layout) => dispatch({ type: "setLayout", layout })}
         />
+        <div>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={state.settings.join_short_pairs}
+              onChange={(event) =>
+                dispatch({ type: "setJoinShortPairs", value: event.target.checked })
+              }
+              className="h-4 w-4 rounded"
+            />
+            Combine very short pairs
+          </label>
+          <p className={`ml-6 text-xs ${MUTED}`}>
+            Joins short lines like “– Yes.” with the pair before them so the book
+            reads less choppy. Matching is unchanged.
+          </p>
+        </div>
         {details.sourceLanguage === STRESS_LANGUAGE && (
           <div>
             <label className="flex items-center gap-2 text-sm font-medium">
@@ -141,8 +167,8 @@ export function DetailsStep({ state, dispatch }: DetailsStepProps) {
               Add stress marks to the Russian text
             </label>
             <p className={`ml-6 text-xs ${MUTED}`}>
-              Downloads about 27 MB the first time. Marks are added when the book is
-              built and don&apos;t change the matching.
+              Downloads about 27 MB the first time. Shown in the preview and added to
+              the book; the matching stays the same.
             </p>
           </div>
         )}
@@ -162,10 +188,16 @@ export function DetailsStep({ state, dispatch }: DetailsStepProps) {
           </button>
         </p>
       </section>
+      </div>
 
-      <section aria-label="Cover" className={CARD}>
-        <CoverPicker state={state} dispatch={dispatch} />
+      <section
+        aria-label="Preview"
+        className={`${CARD} min-w-0 space-y-3 lg:sticky lg:top-4`}
+      >
+        <h2 className="text-sm font-medium">Preview</h2>
+        <LayoutPreview client={client} state={state} />
       </section>
+      </div>
     </div>
   );
 }

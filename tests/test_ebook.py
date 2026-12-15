@@ -9,9 +9,11 @@ import pytest
 
 from bibooks.domain import AlignedPair, BookMeta, Chapter, Cover, Layout
 from bibooks.ebook import (
+    SHORT_SIDE_MAX_CHARS,
     alignment_json,
     alignment_json_path,
     epub_bytes,
+    join_short_chapters,
     render_epub,
     write_epub,
 )
@@ -141,6 +143,95 @@ def test_unsupported_cover_type_is_rejected() -> None:
     meta = BookMeta("T", "A", "en", "de", cover=Cover("image/bmp", b"x"))
     with pytest.raises(ValueError, match="cover image type"):
         render_epub(CHAPTERS, meta, "vertical", MODIFIED)
+
+
+def pair(
+    index: int, source: str, target: str, display: str | None = None
+) -> AlignedPair:
+    return AlignedPair((index,), (index,), source, target, 1.0, display)
+
+
+def rows(chapters: list[Chapter]) -> list[list[tuple[str, str]]]:
+    return [[(p.source_text, p.target_text) for p in c.pairs] for c in chapters]
+
+
+def test_short_pairs_merge_into_the_pair_before() -> None:
+    chapter = Chapter(
+        "One",
+        (
+            pair(0, "He asked a long question about things.", "Er fragte lang."),
+            pair(1, "- Yes.", "- Ja."),
+            pair(2, "- No.", "- Nein."),
+        ),
+    )
+    (joined,) = join_short_chapters([chapter])
+    assert [(p.source_text, p.target_text) for p in joined.pairs] == [
+        (
+            "He asked a long question about things. - Yes. - No.",
+            "Er fragte lang. - Ja. - Nein.",
+        )
+    ]
+    assert joined.pairs[0].source_indices == (0, 1, 2)
+    assert joined.pairs[0].target_indices == (0, 1, 2)
+
+
+def test_long_pairs_are_not_merged() -> None:
+    long_text = "x" * (SHORT_SIDE_MAX_CHARS + 1)
+    chapter = Chapter(
+        "One",
+        (pair(0, "A.", "B."), pair(1, long_text, "C."), pair(2, "D.", long_text)),
+    )
+    assert len(join_short_chapters([chapter])[0].pairs) == 3
+
+
+def test_merging_stops_at_the_length_cap() -> None:
+    short = "y" * SHORT_SIDE_MAX_CHARS
+    pairs = tuple(pair(i, short, short) for i in range(5))
+    (joined,) = join_short_chapters([Chapter("One", pairs)])
+    assert [len(p.source_indices) for p in joined.pairs] == [3, 2]
+
+
+def test_short_pairs_never_merge_across_chapters() -> None:
+    chapters = [
+        Chapter("One", (pair(0, "A.", "B."),)),
+        Chapter("Two", (pair(1, "C.", "D."),)),
+    ]
+    assert rows(join_short_chapters(chapters)) == [[("A.", "B.")], [("C.", "D.")]]
+
+
+def test_merged_pairs_keep_the_stress_display() -> None:
+    chapter = Chapter(
+        "One",
+        (
+            pair(0, "Long enough source text.", "Target.", "Lóng enóugh"),
+            pair(1, "Plain.", "Gloss."),
+            pair(2, "Marked.", "Shown.", "Márked."),
+        ),
+    )
+    (joined,) = join_short_chapters([chapter])
+    assert len(joined.pairs) == 1
+    assert joined.pairs[0].source_text == "Long enough source text. Plain. Marked."
+    assert joined.pairs[0].source_display == "Lóng enóugh Plain. Márked."
+
+
+def test_merging_empty_sides_leaves_no_double_spaces() -> None:
+    chapter = Chapter(
+        "One",
+        (pair(0, "First.", ""), pair(1, "", "Zweite."), pair(2, "Third.", "")),
+    )
+    (joined,) = join_short_chapters([chapter])
+    assert [(p.source_text, p.target_text) for p in joined.pairs] == [
+        ("First. Third.", "Zweite.")
+    ]
+
+
+def test_join_short_changes_only_the_rendered_book() -> None:
+    chapters = [Chapter("One", (pair(0, "A.", "B."), pair(1, "C.", "D.")))]
+    plain = render_epub(chapters, META, "vertical", MODIFIED)
+    joined = render_epub(chapters, META, "vertical", MODIFIED, join_short=True)
+    assert plain["OEBPS/chapter_001.xhtml"].count(b'class="pair"') == 2
+    assert joined["OEBPS/chapter_001.xhtml"].count(b'class="pair"') == 1
+    assert len(chapters[0].pairs) == 2
 
 
 def test_epub_bytes_is_valid_zip() -> None:

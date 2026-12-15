@@ -145,6 +145,13 @@ class Create:
             help="Also write the alignment next to the EPUB as .align.json.",
         ),
     ] = False
+    join_short_pairs: Annotated[
+        bool,
+        cappa.Arg(
+            long="--join-short-pairs",
+            help="Join very short pairs with the pair before them.",
+        ),
+    ] = False
 
     def __call__(self) -> None:
         run_or_exit(lambda: run(self.to_config()))
@@ -179,6 +186,7 @@ class Create:
             output=OutputConfig(
                 path=Path(self.output),
                 layout=self.layout,
+                join_short_pairs=self.join_short_pairs,
                 save_alignment_json=self.save_alignment_json,
             ),
             alignment=AlignmentConfig(
@@ -264,6 +272,13 @@ class BuildProject:
             help="Also write the alignment next to the EPUB as .align.json.",
         ),
     ] = False
+    join_short_pairs: Annotated[
+        bool,
+        cappa.Arg(
+            long="--join-short-pairs",
+            help="Join very short pairs with the pair before them.",
+        ),
+    ] = False
 
     def __call__(self) -> None:
         run_or_exit(
@@ -271,6 +286,7 @@ class BuildProject:
                 run_project,
                 Path(self.project),
                 Path(self.output),
+                join_short_pairs=self.join_short_pairs,
                 stress=self.stress,
                 save_alignment_json=self.save_alignment_json,
             )

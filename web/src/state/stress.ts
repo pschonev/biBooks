@@ -27,6 +27,17 @@ export function withStressDisplay(
   }));
 }
 
+export function stressedPreviewPairs(
+  pairs: readonly Pair[],
+  displays: ReadonlyMap<string, string>,
+  limit: number,
+): Pair[] {
+  return pairs.map((pair, i) => ({
+    ...pair,
+    source_display: i < limit ? (displays.get(pair.source_text) ?? null) : null,
+  }));
+}
+
 export function stressBusyView(progress: Progress): BusyView {
   if (progress.kind === "stressModel") {
     return {

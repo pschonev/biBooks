@@ -12,7 +12,7 @@ interface BootScreenProps {
 
 export function BootScreen({ progress, error, onRetry }: BootScreenProps) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 p-6">
+    <div className="flex min-h-[70dvh] flex-col items-center justify-center gap-6 p-6">
       <h1 className="text-3xl font-semibold tracking-tight">biBooks</h1>
       <div className="w-full max-w-md space-y-4">
         {error === null ? (

@@ -9,17 +9,24 @@ export type CleanupStep =
   | { type: "merge_sentences"; index: number }
   | { type: "split_sentence"; index: number; at: number }
   | { type: "mark_chapter"; index: number; title: string }
-  | { type: "unmark_chapter"; index: number };
+  | { type: "unmark_chapter"; index: number }
+  | { type: "restore_sentences"; indices: number[] };
 
 export interface ChapterStart {
   sentence_index: number;
   title: string;
 }
 
+export interface DeletedLine {
+  position: number;
+  text: string;
+}
+
 export interface SideState {
   sentences: string[];
   chapter_starts: ChapterStart[];
   cleanup: CleanupStep[];
+  deleted: DeletedLine[];
 }
 
 export interface ProjectSide extends SideState {
@@ -33,6 +40,7 @@ export interface ProjectPair {
   target: number[];
   score: number | null;
   manual: boolean;
+  approved: boolean;
 }
 
 export interface ProjectMetadata {
@@ -52,6 +60,7 @@ export interface ProjectSettings {
   max_alignment_size: number;
   chapter_regex: string | null;
   stress: boolean;
+  join_short_pairs: boolean;
 }
 
 export interface ProjectFile {

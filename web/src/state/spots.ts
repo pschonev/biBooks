@@ -15,7 +15,7 @@ export function unmatchedRuns(pairs: readonly ProjectPair[]): Spot[] {
   const runs: Spot[] = [];
   let start: number | null = null;
   for (const [i, pair] of pairs.entries()) {
-    if (isUnmatched(pair)) {
+    if (isUnmatched(pair) && !pair.approved) {
       start ??= i;
     } else if (start !== null) {
       runs.push({ kind: "unmatched", first: start, last: i - 1 });
@@ -38,6 +38,7 @@ export function weakestMatches(
     )
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, count)
+    .filter(({ i }) => !pairs[i].approved)
     .map(({ i }) => ({ kind: "uncertain" as const, first: i, last: i }));
 }
 

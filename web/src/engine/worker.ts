@@ -258,6 +258,19 @@ function buildEpub(
   );
 }
 
+function previewHtml(
+  pairs: Pair[],
+  sourceSentences: string[],
+  request: BookRequest,
+): string {
+  return callPyText(
+    "preview_html",
+    JSON.stringify(pairs),
+    JSON.stringify(sourceSentences),
+    JSON.stringify(request),
+  );
+}
+
 function saveProject(project: ProjectFile): Uint8Array<ArrayBuffer> {
   return callPyBytes("save_project", JSON.stringify(project));
 }
@@ -303,6 +316,11 @@ async function handle(request: PyRequest): Promise<Handled> {
       );
       return { data, transfer: [data.buffer] };
     }
+    case "previewHtml":
+      return {
+        data: previewHtml(request.pairs, request.sourceSentences, request.request),
+        transfer: [],
+      };
     case "alignmentJson": {
       const data = callPyBytes("alignment_json", JSON.stringify(request.pairs));
       return { data, transfer: [data.buffer] };

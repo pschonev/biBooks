@@ -92,8 +92,8 @@ export function CleanupToolbar({ editor }: { editor: CleanupEditor }) {
         onClick={editor.merge}
       />
       <ToolButton
-        label="Mark as chapter start"
-        title="Make the selected line the start of a chapter"
+        label="Use as chapter title"
+        title="Remove the selected lines and start a chapter at the line after them, named after them"
         icon={<BookmarkPlus className={ICON} aria-hidden="true" />}
         disabled={!can.chapter}
         onClick={editor.startChapter}

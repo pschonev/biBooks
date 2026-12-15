@@ -11,6 +11,7 @@ import {
   moveToPrevious,
   pairsFromEngine,
   selectionAfter,
+  setApproved,
   splitPair,
   toEnginePairs,
   validateAlignment,
@@ -18,7 +19,7 @@ import {
 import type { ProjectPair } from "./project";
 
 function pair(source: number[], target: number[], score: number | null = 0.1): ProjectPair {
-  return { source, target, score, manual: false };
+  return { source, target, score, manual: false, approved: false };
 }
 
 const BASE: ProjectPair[] = [
@@ -51,8 +52,8 @@ describe("validation mirror of check_side", () => {
 describe("moving sentences", () => {
   it("moves the first sentence of a side to the previous pair", () => {
     const next = moveToPrevious(BASE, 1, "source");
-    expect(next[0]).toEqual({ source: [0, 1], target: [0], score: null, manual: true });
-    expect(next[1]).toEqual({ source: [2], target: [1], score: null, manual: true });
+    expect(next[0]).toEqual({ source: [0, 1], target: [0], score: null, manual: true, approved: false });
+    expect(next[1]).toEqual({ source: [2], target: [1], score: null, manual: true, approved: false });
     expect(next[2]).toBe(BASE[2]);
     check(next);
   });
@@ -60,20 +61,20 @@ describe("moving sentences", () => {
   it("moves the last sentence of a side to the next pair", () => {
     const next = moveToNext(BASE, 2, "target");
     expect(next[2].target).toEqual([2]);
-    expect(next[3]).toEqual({ source: [4], target: [3], score: null, manual: true });
+    expect(next[3]).toEqual({ source: [4], target: [3], score: null, manual: true, approved: false });
     check(next);
   });
 
   it("removes a pair that becomes empty", () => {
     const next = moveToNext(BASE, 3, "source");
     expect(next).toHaveLength(BASE.length - 1);
-    expect(next[3]).toEqual({ source: [4], target: [4], score: null, manual: true });
+    expect(next[3]).toEqual({ source: [4], target: [4], score: null, manual: true, approved: false });
     check(next);
   });
 
   it("can fill a side that was empty", () => {
     const next = moveToPrevious(BASE, 4, "target");
-    expect(next[3]).toEqual({ source: [4], target: [4], score: null, manual: true });
+    expect(next[3]).toEqual({ source: [4], target: [4], score: null, manual: true, approved: false });
     expect(next).toHaveLength(BASE.length - 1);
     check(next);
   });
@@ -95,6 +96,7 @@ describe("merging, splitting and separating", () => {
       target: [1, 2, 3],
       score: null,
       manual: true,
+      approved: false,
     });
     check(next);
     expect(() => mergeWithNext(BASE, BASE.length - 1)).toThrow(RangeError);
@@ -102,8 +104,8 @@ describe("merging, splitting and separating", () => {
 
   it("splits a pair at a point on each side", () => {
     const next = splitPair(BASE, 2, 0, 1);
-    expect(next[2]).toEqual({ source: [], target: [2], score: null, manual: true });
-    expect(next[3]).toEqual({ source: [3], target: [3], score: null, manual: true });
+    expect(next[2]).toEqual({ source: [], target: [2], score: null, manual: true, approved: false });
+    expect(next[3]).toEqual({ source: [3], target: [3], score: null, manual: true, approved: false });
     check(next);
   });
 
@@ -133,10 +135,27 @@ describe("merging, splitting and separating", () => {
 
   it("separates one side into its own unmatched pair", () => {
     const next = detachSide(BASE, 1, "target");
-    expect(next[1]).toEqual({ source: [], target: [1], score: null, manual: true });
-    expect(next[2]).toEqual({ source: [1, 2], target: [], score: null, manual: true });
+    expect(next[1]).toEqual({ source: [], target: [1], score: null, manual: true, approved: false });
+    expect(next[2]).toEqual({ source: [1, 2], target: [], score: null, manual: true, approved: false });
     check(next);
     expect(() => detachSide(BASE, 3, "source")).toThrow(RangeError);
+  });
+});
+
+describe("approving", () => {
+  it("sets and clears the flag on one pair only", () => {
+    const approved = setApproved(BASE, 1, true);
+    expect(approved[1]).toEqual({ ...BASE[1], approved: true });
+    expect(approved[0]).toBe(BASE[0]);
+    expect(setApproved(approved, 1, false)[1].approved).toBe(false);
+    expect(() => setApproved(BASE, 99, true)).toThrow(RangeError);
+  });
+
+  it("is cleared on pairs that an edit creates", () => {
+    const approved = setApproved(BASE, 1, true);
+    expect(mergeWithNext(approved, 1)[1].approved).toBe(false);
+    expect(moveToNext(approved, 1, "source")[1].approved).toBe(false);
+    expect(detachSide(approved, 1, "target").map((p) => p.approved)).not.toContain(true);
   });
 });
 
@@ -236,8 +255,8 @@ describe("engine conversion", () => {
     expect(engine[0].target_text).toBe("X.");
     expect(engine[1].score).toBe(1);
     expect(pairsFromEngine(engine)).toEqual([
-      { source: [0, 1], target: [0], score: 0.1, manual: false },
-      { source: [2], target: [1], score: 1, manual: false },
+      { source: [0, 1], target: [0], score: 0.1, manual: false, approved: false },
+      { source: [2], target: [1], score: 1, manual: false, approved: false },
     ]);
     expect(joinSentences(source, [])).toBe("");
   });

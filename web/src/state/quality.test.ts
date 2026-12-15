@@ -5,6 +5,7 @@ import {
   UNMATCHED_WARN_SHARE,
   certaintyOf,
   describeQuality,
+  percentText,
   summarize,
   verdictOf,
 } from "./quality";
@@ -18,11 +19,15 @@ import {
 import { chapterStartMap, pairChapterTitle, relativeTime, safeFileName, visibleRows } from "./view";
 
 function unmatched(): ProjectPair {
-  return { source: [0], target: [], score: 0, manual: false };
+  return { source: [0], target: [], score: 0, manual: false, approved: false };
 }
 
 function matched(score: number): ProjectPair {
-  return { source: [0], target: [0], score, manual: false };
+  return { source: [0], target: [0], score, manual: false, approved: false };
+}
+
+function approve(pair: ProjectPair): ProjectPair {
+  return { ...pair, approved: true };
 }
 
 describe("summarize mirrors the Python tests", () => {
@@ -78,7 +83,13 @@ describe("summarize mirrors the Python tests", () => {
   });
 
   it("ignores edited pairs without a score", () => {
-    const edited: ProjectPair = { source: [0], target: [0], score: null, manual: true };
+    const edited: ProjectPair = {
+      source: [0],
+      target: [0],
+      score: null,
+      manual: true,
+      approved: false,
+    };
     expect(summarize([edited, matched(0.4)]).medianScore).toBeCloseTo(0.4);
   });
 });
@@ -96,9 +107,15 @@ describe("verdict and wording", () => {
   it("describes the result in plain words", () => {
     const pairs = [...Array.from({ length: 19 }, () => matched(0.2)), unmatched()];
     expect(describeQuality(summarize(pairs))).toBe(
-      "19 matched pairs. 1 sentence (3%) has no partner.",
+      "19 matched pairs. 1 sentence (2.6%) has no partner.",
     );
-    const wide: ProjectPair = { source: [0, 1, 2], target: [], score: null, manual: true };
+    const wide: ProjectPair = {
+      source: [0, 1, 2],
+      target: [],
+      score: null,
+      manual: true,
+      approved: false,
+    };
     const report = summarize([matched(0.1), wide]);
     expect(report.unmatchedSentences).toBe(3);
     expect(report.totalSentences).toBe(5);
@@ -113,6 +130,22 @@ describe("verdict and wording", () => {
     expect(certaintyOf(pairs[9], report)).toBe("low");
     expect(certaintyOf(unmatched(), report)).toBe("none");
     expect(certaintyOf({ ...pairs[0], score: null }, report)).toBe("edited");
+    expect(certaintyOf(approve(pairs[9]), report)).toBe("approved");
+    expect(certaintyOf(approve(unmatched()), report)).toBe("approved");
+  });
+
+  it("keeps the summary numbers when pairs are approved", () => {
+    const pairs = [matched(0.1), unmatched(), matched(0.9)];
+    const approved = pairs.map(approve);
+    expect(summarize(approved)).toEqual(summarize(pairs));
+  });
+
+  it("words small shares without rounding them away", () => {
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(0.0005)).toBe("<0.1%");
+    expect(percentText(0.011)).toBe("1.1%");
+    expect(percentText(0.04)).toBe("4%");
+    expect(percentText(0.5)).toBe("50%");
   });
 });
 
@@ -152,6 +185,16 @@ describe("spots to check", () => {
     expect(stepSpot([], null, 1)).toBeNull();
   });
 
+  it("leaves out approved pairs and splits unmatched runs around them", () => {
+    const checked = [pairs[0], pairs[1], approve(pairs[2]), pairs[3], approve(pairs[4]), pairs[5]];
+    expect(unmatchedRuns(checked)).toEqual([
+      { kind: "unmatched", first: 1, last: 1 },
+      { kind: "unmatched", first: 5, last: 5 },
+    ]);
+    expect(weakestMatches(checked, 2).map((s) => s.first)).toEqual([3]);
+    expect(findSpots([approve(pairs[3]), approve(pairs[1])]).map((s) => s.first)).toEqual([]);
+  });
+
   it("can list only the rows with spots", () => {
     const spots = unmatchedRuns(pairs);
     expect(visibleRows(pairs, spots, true)).toEqual([1, 2, 5]);
@@ -162,7 +205,12 @@ describe("spots to check", () => {
 describe("view helpers", () => {
   it("finds the chapter title of a pair from its source sentences", () => {
     const starts = chapterStartMap([{ sentence_index: 3, title: "Two" }]);
-    expect(pairChapterTitle({ source: [2, 3], target: [], score: null, manual: true }, starts)).toBe("Two");
+    expect(
+      pairChapterTitle(
+        { source: [2, 3], target: [], score: null, manual: true, approved: false },
+        starts,
+      ),
+    ).toBe("Two");
     expect(pairChapterTitle(matched(0.1), starts)).toBeNull();
   });
 

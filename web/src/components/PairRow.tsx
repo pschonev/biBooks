@@ -1,4 +1,4 @@
-import { Bookmark, Pencil } from "lucide-react";
+import { Bookmark, Check, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Certainty } from "../state/quality";
 import { FOCUS } from "./ui";
@@ -23,19 +23,21 @@ const CERTAINTY_TEXT: Record<Certainty, string> = {
   low: "Uncertain match",
   none: "No partner",
   edited: "Matched by you",
+  approved: "Approved by you",
 };
 
 const CERTAINTY_DOT: Record<Certainty, string> = {
-  high: "bg-emerald-500",
-  medium: "bg-yellow-400",
-  low: "bg-orange-500",
-  none: "border border-slate-400",
-  edited: "bg-indigo-500",
+  high: "bg-signal-good",
+  medium: "bg-signal-warn",
+  low: "bg-signal-bad",
+  none: "border border-slate-500 dark:border-slate-400",
+  edited: "bg-indigo-600",
+  approved: "bg-indigo-600",
 };
 
 function tint(certainty: Certainty, selected: boolean, highlighted: boolean): string {
-  if (highlighted) return "bg-indigo-50 ring-2 ring-inset ring-indigo-500 dark:bg-indigo-950/40";
-  if (selected) return "bg-indigo-50 dark:bg-indigo-950/30";
+  if (highlighted) return "bg-indigo-100 ring-2 ring-inset ring-indigo-600";
+  if (selected) return "bg-indigo-50 shadow-[inset_3px_0_0_var(--color-indigo-600)]";
   if (certainty === "none") return "bg-slate-50 dark:bg-slate-900";
   if (certainty === "low") return "bg-amber-50 dark:bg-amber-950/30";
   return "";
@@ -87,15 +89,25 @@ export function PairRow({
         <span className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
           <span className="tabular-nums">Pair {index + 1}</span>
           {chapterTitle !== null && (
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 font-medium text-white">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 font-medium text-screen">
               <Bookmark className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">Chapter: {chapterTitle}</span>
             </span>
           )}
-          <span className="inline-flex items-center gap-1.5" title={scoreTip(certainty, score)}>
-            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${CERTAINTY_DOT[certainty]}`} />
-            {CERTAINTY_TEXT[certainty]}
-          </span>
+          {certainty === "approved" ? (
+            <span
+              title={scoreTip(certainty, score)}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <Check className="h-3 w-3" aria-hidden="true" />
+              Approved
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5" title={scoreTip(certainty, score)}>
+              <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${CERTAINTY_DOT[certainty]}`} />
+              {CERTAINTY_TEXT[certainty]}
+            </span>
+          )}
           {manual && (
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 font-medium text-slate-800 dark:bg-slate-800 dark:text-slate-200">
               <Pencil className="h-3 w-3" aria-hidden="true" />

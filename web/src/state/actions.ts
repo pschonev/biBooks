@@ -23,6 +23,14 @@ export function chapterTitleAt(side: SideState, index: number): string | null {
   return start?.title ?? null;
 }
 
+function canBeChapterTitle(side: SideState, selected: readonly number[]): boolean {
+  if (selected.length === 0) return false;
+  const first = selected[0];
+  const last = selected[selected.length - 1];
+  const contiguous = last - first + 1 === selected.length;
+  return contiguous && last + 1 < side.sentences.length;
+}
+
 export function availability(
   side: SideState,
   selected: readonly number[],
@@ -35,7 +43,7 @@ export function availability(
     deleteAfter: index !== null && index < last,
     edit: index !== null,
     merge: index !== null && index < last,
-    chapter: index !== null,
+    chapter: canBeChapterTitle(side, selected),
     unmark: index !== null && isChapterStart(side, index),
   };
 }

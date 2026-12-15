@@ -67,6 +67,11 @@ def build_epub(pairs_json, source_json, request_json):
     return web.build_epub(_pairs(pairs_json), _strings(source_json), request)
 
 
+def preview_html(pairs_json, source_json, request_json):
+    request = msgspec.json.decode(request_json, type=web.BookRequest)
+    return web.preview_html(_pairs(pairs_json), _strings(source_json), request)
+
+
 def alignment_json(pairs_json):
     return web.alignment_json_bytes(_pairs(pairs_json))
 

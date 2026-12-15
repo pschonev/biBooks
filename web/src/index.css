@@ -1,10 +1,68 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: light dark;
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
 }
 
-@theme {
+/*
+ * E-reader palette.
+ * - slate: static neutrals. Components pair a light shade with a `dark:` shade
+ *   (for example text-slate-600 dark:text-slate-400), so the scale does not flip.
+ * - indigo: ink accents that DO flip with the theme (ink on paper in light,
+ *   light grey on dark grey in dark), so components use no `dark:` indigo classes.
+ *   50 and 100 are selection tints, 500 hover and focus, 600 solid ink.
+ * - white, screen and ink: flip too (white is the input and panel surface).
+ *   `text-screen` is the text colour on ink backgrounds.
+ * The two dark blocks below must stay identical.
+ */
+@theme static {
+  --font-sans: "Literata Variable", "Bookerly", "Georgia", serif;
+  --font-serif: "Literata Variable", "Bookerly", "Georgia", serif;
+  --text-xs--line-height: 1.5;
+  --text-sm--line-height: 1.55;
+  --text-base--line-height: 1.6;
+
+  --color-bezel: #1f1f1f;
+  --color-screen: #f2f0eb;
+  --color-ink: #1c1c1c;
+  --color-white: #fbfaf7;
+
+  --color-slate-50: #ebe8e1;
+  --color-slate-100: #e4e1d9;
+  --color-slate-200: #cfccc4;
+  --color-slate-300: #8a877f;
+  --color-slate-400: #a3a3a3;
+  --color-slate-500: #636363;
+  --color-slate-600: #555555;
+  --color-slate-700: #808080;
+  --color-slate-800: #4a4a4a;
+  --color-slate-900: #333333;
+  --color-slate-950: #1f1f1f;
+
+  --color-indigo-50: #e5e2d9;
+  --color-indigo-100: #dcd9d0;
+  --color-indigo-200: #bfbbb0;
+  --color-indigo-300: #a39f94;
+  --color-indigo-400: #6e6b63;
+  --color-indigo-500: #3a3a3a;
+  --color-indigo-600: #1c1c1c;
+  --color-indigo-700: #141414;
+  --color-indigo-800: #1c1c1c;
+  --color-indigo-900: #3a3a3a;
+  --color-indigo-950: #2b2b2b;
+
+  --color-signal-good: #3f8c6a;
+  --color-signal-warn: #a07d10;
+  --color-signal-bad: #c2562a;
+  --color-warn: #b45309;
+
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
 
   @keyframes indeterminate {
@@ -14,5 +72,69 @@
     100% {
       transform: translateX(300%);
     }
+  }
+}
+
+html[data-theme="dark"] {
+  --color-screen: #2b2b2b;
+  --color-ink: #d6d6d6;
+  --color-white: #333333;
+  --color-warn: #f0b429;
+
+  --color-indigo-50: #353535;
+  --color-indigo-100: #383838;
+  --color-indigo-200: #5a5a5a;
+  --color-indigo-300: #6e6e6e;
+  --color-indigo-400: #f0f0f0;
+  --color-indigo-500: #e6e6e6;
+  --color-indigo-600: #d6d6d6;
+  --color-indigo-700: #c4c4c4;
+  --color-indigo-800: #d6d6d6;
+  --color-indigo-900: #5a5a5a;
+  --color-indigo-950: #4a4a4a;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    --color-screen: #2b2b2b;
+    --color-ink: #d6d6d6;
+    --color-white: #333333;
+    --color-warn: #f0b429;
+
+    --color-indigo-50: #353535;
+    --color-indigo-100: #383838;
+    --color-indigo-200: #5a5a5a;
+    --color-indigo-300: #6e6e6e;
+    --color-indigo-400: #f0f0f0;
+    --color-indigo-500: #e6e6e6;
+    --color-indigo-600: #d6d6d6;
+    --color-indigo-700: #c4c4c4;
+    --color-indigo-800: #d6d6d6;
+    --color-indigo-900: #5a5a5a;
+    --color-indigo-950: #4a4a4a;
+  }
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    line-height: 1.6;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--color-indigo-600);
   }
 }

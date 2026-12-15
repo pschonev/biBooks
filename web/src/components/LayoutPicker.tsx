@@ -8,7 +8,7 @@ interface LayoutPickerProps {
 }
 
 const LINE = "h-1.5 rounded-full bg-slate-400 dark:bg-slate-500";
-const ACCENT = "h-1.5 rounded-full bg-indigo-500";
+const ACCENT = "h-1.5 rounded-full bg-indigo-400";
 
 function VerticalPreview() {
   return (
@@ -65,7 +65,7 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
         {options.map((option) => (
           <label
             key={option.layout}
-            className={`flex cursor-pointer gap-3 rounded-lg border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-500 ${value === option.layout ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40" : "border-slate-300 dark:border-slate-700"}`}
+            className={`flex cursor-pointer gap-3 rounded-lg border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-500 ${value === option.layout ? "border-2 border-indigo-600 bg-indigo-50" : "border-slate-300 dark:border-slate-700"}`}
           >
             <input
               type="radio"

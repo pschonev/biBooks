@@ -10,7 +10,7 @@ import type {
   SpeedResult,
 } from "../engine/protocol";
 import { achievedRate } from "../engine/sampling";
-import { pairsFromEngine } from "./alignment";
+import { pairsFromEngine, validateAlignment } from "./alignment";
 import {
   type CoverChoice,
   type DetailsEdits,
@@ -33,6 +33,7 @@ import type {
   ProjectSide,
   SideState,
 } from "./project";
+import { alignmentAfter } from "./remap";
 import { restoreProject } from "./restore";
 
 export type SideKey = "source" | "target";
@@ -115,6 +116,7 @@ export type AppAction =
   | { type: "setCover"; choice: CoverChoice }
   | { type: "setLayout"; layout: Layout }
   | { type: "setStress"; value: boolean }
+  | { type: "setJoinShortPairs"; value: boolean }
   | { type: "loadProject"; project: ProjectFile }
   | { type: "reset"; browserLanguage: string };
 
@@ -132,7 +134,12 @@ export const STEP_ORDER: readonly StepId[] = [
   "download",
 ];
 
-const EMPTY_SIDE: SideState = { sentences: [], chapter_starts: [], cleanup: [] };
+const EMPTY_SIDE: SideState = {
+  sentences: [],
+  chapter_starts: [],
+  cleanup: [],
+  deleted: [],
+};
 const NO_ALIGNMENT: AlignState = { status: "idle", error: null };
 
 function createSide(language: string): SideData {
@@ -165,6 +172,7 @@ export function createInitialState(browserLanguage: string): AppState {
       max_alignment_size: DEFAULT_MAX_SIZE,
       chapter_regex: null,
       stress: false,
+      join_short_pairs: false,
     },
     device: "auto",
     speed: null,
@@ -287,6 +295,7 @@ function finishReading(side: SideData, book: ExtractedBook): SideData {
       sentences: book.sentences,
       chapter_starts: book.chapter_starts,
       cleanup: [],
+      deleted: [],
     }),
   };
 }
@@ -308,8 +317,31 @@ function editSide(
   const history = historyReducer(side.history, action);
   if (history === side.history) return state;
   const edited = { ...state, [key]: { ...side, history } };
-  const sameText = history.present.sentences === side.history.present.sentences;
-  return sameText ? edited : withoutAlignment(edited);
+  if (history.present.sentences === side.history.present.sentences) return edited;
+  return (
+    remapAlignment(edited, key, side.history.present, action) ??
+    withoutAlignment(edited)
+  );
+}
+
+function remapAlignment(
+  state: AppState,
+  key: SideKey,
+  before: SideState,
+  action: HistoryAction<SideState>,
+): AppState | null {
+  if (action.type === "reset" || state.alignment === null) return null;
+  const pairs = alignmentAfter(
+    state.alignment.present,
+    key,
+    before,
+    state[key].history.present,
+  );
+  if (pairs === null || pairs.length === 0) return null;
+  const sourceCount = sideSentences(state.source).length;
+  const targetCount = sideSentences(state.target).length;
+  if (validateAlignment(pairs, sourceCount, targetCount) !== null) return null;
+  return { ...state, alignment: createHistory(pairs) };
 }
 
 function editAlignment(
@@ -459,6 +491,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         settings: { ...state.settings, stress: action.value },
+      };
+    case "setJoinShortPairs":
+      return {
+        ...state,
+        settings: { ...state.settings, join_short_pairs: action.value },
       };
     case "loadProject":
       return loadProject(state, action.project);

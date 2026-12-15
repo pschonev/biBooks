@@ -20,7 +20,7 @@ function VerdictIcon({ verdict }: { verdict: Verdict }) {
     return <CircleCheck className={`${ICON} text-emerald-600 dark:text-emerald-400`} aria-hidden="true" />;
   }
   if (verdict === "check") {
-    return <TriangleAlert className={`${ICON} text-amber-600 dark:text-amber-400`} aria-hidden="true" />;
+    return <TriangleAlert className={`${ICON} text-amber-700 dark:text-amber-400`} aria-hidden="true" />;
   }
   return <OctagonAlert className={`${ICON} text-rose-600 dark:text-rose-400`} aria-hidden="true" />;
 }

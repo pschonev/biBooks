@@ -61,7 +61,7 @@ export function CoverPicker({ state, dispatch }: CoverPickerProps) {
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex h-44 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-900">
           {cover === null ? (
-            <ImageOff className="h-8 w-8 text-slate-500" aria-label="No cover" />
+            <ImageOff className="h-8 w-8 text-slate-600 dark:text-slate-400" aria-label="No cover" />
           ) : (
             <img
               src={coverDataUrl(cover)}

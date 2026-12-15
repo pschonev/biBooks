@@ -35,6 +35,15 @@ const SPEED_WARMUP_SIZE = 8;
 const MIN_ETA_ELAPSED_SECONDS = 3;
 const NO_MODEL = "The language model information is not available yet";
 
+interface SpeedRange {
+  start: number;
+  end: number;
+}
+
+const WHOLE: SpeedRange = { start: 0, end: 1 };
+const FIRST_HALF: SpeedRange = { start: 0, end: 0.5 };
+const SECOND_HALF: SpeedRange = { start: 0.5, end: 1 };
+
 type PyChannel = WorkerChannel<PyRequest, PyResults>;
 type EmbedChannel = WorkerChannel<EmbedRequest, EmbedResults>;
 type StressChannel = WorkerChannel<StressRequest, StressResults>;
@@ -46,6 +55,11 @@ interface EmbeddedVectors {
 
 function deviceName(device: EmbeddingDevice): string {
   return device === "wasm" ? "processor" : "graphics card";
+}
+
+/** Asks the browser not to evict the cached model when disk space runs low. */
+function keepStorage(): void {
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 export class EngineClient {
@@ -152,13 +166,14 @@ export class EngineClient {
       threads: this.threads,
     });
     this.patchStatus({ modelCached: true, modelDevice: loaded.device });
+    keepStorage();
     return loaded.device;
   }
 
   private async ensureModel(choice: DeviceChoice): Promise<EmbeddingDevice> {
     const wanted = resolveDevice(choice, this.status.webgpu);
     if (this.status.modelDevice === wanted) return wanted;
-    this.emit(makeProgress("model", "Loading the language model", null));
+    this.emit(makeProgress("model", "Loading the language model", 0));
     return this.loadEmbedder(choice, wanted);
   }
 
@@ -205,7 +220,7 @@ export class EngineClient {
 
   private async align(params: AlignParams): Promise<AlignOutput> {
     const epoch = this.epoch;
-    this.emit(makeProgress("prepare", "Preparing the sentences", null));
+    this.emit(makeProgress("prepare", "Preparing the sentences", 0));
     const { source, target, maxSize } = params;
     const texts = await this.py.call({
       method: "overlaps",
@@ -238,10 +253,12 @@ export class EngineClient {
     device: EmbeddingDevice,
     speed: SpeedSamples,
     epoch: number,
+    range: SpeedRange,
   ): Promise<DeviceSpeed> {
     const choice: DeviceChoice = { device, autoDevice: device };
     const detail = `Testing the ${deviceName(device)}`;
-    this.emit(makeProgress("speed", detail, null));
+    const at = (share: number) => range.start + (range.end - range.start) * share;
+    this.emit(makeProgress("speed", detail, at(0)));
     await this.ensureModel(choice);
     this.assertCurrent(epoch);
     await this.embedBatch(speed.samples[0].texts.slice(0, SPEED_WARMUP_SIZE));
@@ -255,7 +272,7 @@ export class EngineClient {
         size: sample.texts.length,
         seconds: (performance.now() - started) / 1000,
       });
-      this.emit(makeProgress("speed", detail, (done + 1) / speed.samples.length));
+      this.emit(makeProgress("speed", detail, at((done + 1) / speed.samples.length)));
     }
     return { passages: speed.passages, timings };
   }
@@ -266,7 +283,7 @@ export class EngineClient {
   ): Promise<DeviceSpeed | null> {
     if (!this.status.webgpu) return null;
     try {
-      return await this.measureDevice("webgpu", speed, epoch);
+      return await this.measureDevice("webgpu", speed, epoch, FIRST_HALF);
     } catch {
       this.assertCurrent(epoch);
       return null;
@@ -279,7 +296,12 @@ export class EngineClient {
     }
     const epoch = this.epoch;
     const webgpu = await this.measureWebGpu(speed, epoch);
-    const wasm = await this.measureDevice("wasm", speed, epoch);
+    const wasm = await this.measureDevice(
+      "wasm",
+      speed,
+      epoch,
+      this.status.webgpu ? SECOND_HALF : WHOLE,
+    );
     return { wasm, webgpu, threads: this.threads };
   }
 

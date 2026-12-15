@@ -13,9 +13,9 @@ export function ResumeBanner({ record, onContinue, onStartFresh }: ResumeBannerP
   return (
     <section
       aria-label="Continue where you left off"
-      className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-300 bg-indigo-50 p-4 dark:border-indigo-900 dark:bg-indigo-950/40"
+      className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-600 bg-indigo-50 p-4"
     >
-      <Clock className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+      <Clock className="h-5 w-5 shrink-0 text-indigo-600" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm">
         <strong>Continue where you left off?</strong>{" "}
         <span className="break-words">
