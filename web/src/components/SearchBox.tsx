@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { ChevronDown, ChevronUp, Search } from "lucide-react";
 import { useId } from "react";
 import type { CleanupEditor } from "../useCleanupEditor";
 import { BUTTON_SMALL, ERROR_TEXT, FOCUS, INPUT, MUTED } from "./ui";
@@ -24,12 +24,32 @@ export function SearchBox({ editor }: { editor: CleanupEditor }) {
             value={query}
             onChange={(event) => editor.setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && count > 0) editor.selectMatches();
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              editor.jumpToMatch(event.shiftKey ? "previous" : "next");
             }}
             placeholder="Find lines, for example Page 12"
             className={`${INPUT} pl-9`}
           />
         </div>
+        <button
+          type="button"
+          disabled={count === 0}
+          onClick={() => editor.jumpToMatch("previous")}
+          aria-label="Previous match"
+          className={BUTTON_SMALL}
+        >
+          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          disabled={count === 0}
+          onClick={() => editor.jumpToMatch("next")}
+          aria-label="Next match"
+          className={BUTTON_SMALL}
+        >
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </button>
         <button
           type="button"
           disabled={count === 0}
@@ -59,7 +79,9 @@ export function SearchBox({ editor }: { editor: CleanupEditor }) {
         ) : (
           query !== "" && (
             <span aria-live="polite" className={MUTED}>
-              {count.toLocaleString()} {count === 1 ? "line matches" : "lines match"}
+              {editor.matchPosition === null
+                ? `${count.toLocaleString()} ${count === 1 ? "line matches" : "lines match"}`
+                : `${editor.matchPosition.toLocaleString()} of ${count.toLocaleString()} ${count === 1 ? "match" : "matches"}`}
             </span>
           )
         )}

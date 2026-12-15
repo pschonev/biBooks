@@ -21,6 +21,8 @@ import type {
   Results,
   SpeedResult,
   SpeedSamples,
+  StressRequest,
+  StressResults,
 } from "./protocol";
 import { EMBED_BATCH_SIZE, lengthOrder, passageCost } from "./sampling";
 import { mergeStatus } from "./status";
@@ -35,6 +37,7 @@ const NO_MODEL = "The language model information is not available yet";
 
 type PyChannel = WorkerChannel<PyRequest, PyResults>;
 type EmbedChannel = WorkerChannel<EmbedRequest, EmbedResults>;
+type StressChannel = WorkerChannel<StressRequest, StressResults>;
 
 interface EmbeddedVectors {
   vectors: Float32Array<ArrayBuffer>;
@@ -56,6 +59,7 @@ export class EngineClient {
   );
   private readonly py: PyChannel;
   private readonly embedder: EmbedChannel;
+  private readonly stresser: StressChannel;
   private model: ModelInfo | null = null;
   private epoch = 0;
   private status: EngineStatus = {
@@ -75,6 +79,13 @@ export class EngineClient {
     this.embedder = new WorkerChannel<EmbedRequest, EmbedResults>(
       () =>
         new Worker(new URL("./embedWorker.ts", import.meta.url), {
+          type: "module",
+        }),
+      (progress) => this.emit(progress),
+    );
+    this.stresser = new WorkerChannel<StressRequest, StressResults>(
+      () =>
+        new Worker(new URL("../stress/stressWorker.ts", import.meta.url), {
           type: "module",
         }),
       (progress) => this.emit(progress),
@@ -272,6 +283,20 @@ export class EngineClient {
     return { wasm, webgpu, threads: this.threads };
   }
 
+  private async addStress(texts: string[]): Promise<string[]> {
+    const epoch = this.epoch;
+    this.emit(makeProgress("stressModel", "Loading the stress marks model", null));
+    await this.stresser.call({ method: "load", threads: this.threads });
+    this.assertCurrent(epoch);
+    this.emit(
+      makeProgress("stress", "Adding stress marks", 0, {
+        done: 0,
+        total: texts.length,
+      }),
+    );
+    return this.stresser.call({ method: "stress", texts });
+  }
+
   private dispatch(
     request: Request,
     transfer: Transferable[],
@@ -283,6 +308,8 @@ export class EngineClient {
         return this.ensureModel(request).then(() => null);
       case "speedTest":
         return this.speedTest(request.speed);
+      case "addStress":
+        return this.addStress(request.texts);
       case "align":
         return this.align(request);
       default:
@@ -306,6 +333,7 @@ export class EngineClient {
     const reason = new Error(STOPPED_MESSAGE);
     this.py.terminate(reason);
     this.embedder.terminate(reason);
+    this.stresser.terminate(reason);
     this.patchStatus({ modelDevice: null });
   }
 

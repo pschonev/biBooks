@@ -19,7 +19,7 @@ uv tool install "bibooks[russian] @ git+https://github.com/pschonev/biBooks"
 Notes:
 
 - Vecalign builds a Cython extension, so a C compiler is required.
-- The `russian` extra depends on `hfst`, which needs Python 3.12.
+- The `russian` extra downloads about 27 MB of ruaccent models on first use.
 - The `torch` extra adds the `sentence-transformers` embedding backend.
 
 ## Usage
@@ -74,7 +74,7 @@ A `.bibooks.json` project is a versioned, self-contained snapshot: metadata (wit
 bibooks build-project book.bibooks.json -o out.epub [--stress] [--save-alignment-json]
 ```
 
-Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` needs a Russian source.
+Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` (or `"stress": true` in the file's settings) needs a Russian source.
 
 ### TOML config
 
@@ -119,7 +119,7 @@ Relative paths are resolved against the config file's directory.
 | `source`, `target` | `language` | required | Language code (for example `en`, `de`, `ru`) |
 | `source`, `target` | `skip_start`, `skip_end` | `0` | Sentences to drop at the start and end |
 | `source`, `target` | `drop_regex` | none | Drop every sentence matching this regex |
-| `source` | `stress` | `false` | Add Russian stress marks (needs the `russian` extra) |
+| `source` | `stress` | `false` | Add Russian stress marks with ruaccent (needs the `russian` extra) |
 | `output` | `path` | required | EPUB file to write |
 | `output` | `layout` | `"vertical"` | `"vertical"` or `"side-by-side"` |
 | `output` | `save_alignment_json` | `false` | Also write `<output>.align.json` |
@@ -163,7 +163,7 @@ Try it at <https://pschonev.github.io/biBooks/>. The whole pipeline runs in your
 
 - The first visit downloads about 150 MB (Python runtime plus the embedding model). The browser caches it for later visits.
 - Embedding runs on WebGPU when available, otherwise on single-threaded WebAssembly, which is slow for a full novel. Lower the maximum alignment size in the advanced settings to speed it up.
-- Russian stress marks are only available in the CLI.
+- Russian stress marks also work in the web app (about 27 MB download the first time).
 
 Run it locally:
 

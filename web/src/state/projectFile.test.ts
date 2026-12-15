@@ -112,7 +112,25 @@ describe("project file", () => {
       "chapter_regex",
       "layout",
       "max_alignment_size",
+      "stress",
     ]);
+  });
+
+  it("round-trips the stress setting and defaults it for older files", () => {
+    const state = appReducer(aligned(), { type: "setStress", value: true });
+    const file = toProjectFile(state);
+    expect(file.settings.stress).toBe(true);
+    const restored = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: structuredClone(file),
+    });
+    expect(restored.settings.stress).toBe(true);
+    const { stress: _stress, ...older } = file.settings;
+    const legacy = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: { ...file, settings: older as typeof file.settings },
+    });
+    expect(legacy.settings.stress).toBe(false);
   });
 
   it("prefills the metadata from the source book, with the year only", () => {

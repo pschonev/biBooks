@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 torch = ["sentence-transformers>=5.0"]
-russian = ["udar>=0.1.10", "setuptools<81"]
+russian = ["ruaccent>=1.6"]
 
 [project.scripts]
 bibooks = "bibooks.cli:main"
@@ -50,7 +50,7 @@ select = ["ALL"]
 ignore = ["D", "ANN", "PLR", "E501", "G004", "TRY003", "EM101", "S311", "C901", "RET505", "COM812", "CPY001"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "INP001"]
+"tests/**" = ["S101", "INP001", "RUF001"]
 "scripts/**" = ["INP001", "S603", "S607"]
 "web/**" = ["INP001"]
 
@@ -58,13 +58,12 @@ ignore = ["D", "ANN", "PLR", "E501", "G004", "TRY003", "EM101", "S311", "C901", 
 project-includes = ["src", "tests"]
 python-version = "3.12"
 # Optional extras (torch, russian) are not installed in CI.
-ignore-missing-imports = ["sentence_transformers", "udar"]
+ignore-missing-imports = ["sentence_transformers", "ruaccent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: downloads models or runs real embedding inference"]
 addopts = "-m 'not slow'"
-filterwarnings = ["ignore:hfst-tokenize not found:ImportWarning"]
 
 [tool.poe.tasks]
 fmt = "ruff format ."

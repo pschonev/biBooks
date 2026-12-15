@@ -9,6 +9,7 @@ import {
   sideSentences,
 } from "../state/app";
 import { checkFileName, makeInput } from "../state/files";
+import { languageNote } from "../state/language";
 import { LanguagePicker } from "./LanguagePicker";
 import { BUTTON_SECONDARY, CARD, ERROR_TEXT, FOCUS, INPUT, LINK, MUTED } from "./ui";
 
@@ -236,6 +237,9 @@ export function SidePanel({
         value={side.language}
         onChange={changeLanguage}
       />
+      {languageNote(side.languageSource) !== null && (
+        <p className={`-mt-2 text-xs ${MUTED}`}>{languageNote(side.languageSource)}</p>
+      )}
 
       <div aria-live="polite">
         <Summary side={side} onToggleCleaning={toggleAutoClean} />

@@ -198,5 +198,5 @@ def run_project(
             layout=project.settings.layout,
             save_alignment_json=save_alignment_json,
         ),
-        stress=stress,
+        stress=stress or project.settings.stress,
     )

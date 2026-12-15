@@ -19,7 +19,8 @@ export function useReader(
 ): void {
   const input = activeInput(side);
   const { client, hasBooted } = engine;
-  const { language, autoClean } = side;
+  const { autoClean } = side;
+  const splitLanguage = side.language || FALLBACK_LANGUAGE;
 
   useEffect(() => {
     if (client === null || !hasBooted || input === null) return;
@@ -31,7 +32,7 @@ export function useReader(
           method: "extractBook",
           bytes: input.bytes,
           filename: input.name,
-          language: language || FALLBACK_LANGUAGE,
+          language: splitLanguage,
           autoClean,
         })
         .then((book) => {
@@ -50,5 +51,5 @@ export function useReader(
       active = false;
       window.clearTimeout(timer);
     };
-  }, [client, hasBooted, input, language, autoClean, key, dispatch]);
+  }, [client, hasBooted, input, splitLanguage, autoClean, key, dispatch]);
 }

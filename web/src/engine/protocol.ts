@@ -65,7 +65,9 @@ export type ProgressKind =
   | "model"
   | "embed"
   | "match"
-  | "speed";
+  | "speed"
+  | "stressModel"
+  | "stress";
 
 export interface Progress {
   kind: ProgressKind;
@@ -223,6 +225,15 @@ export interface EmbedResults {
   embed: EmbedBatch;
 }
 
+export type StressRequest =
+  | { method: "load"; threads: number }
+  | { method: "stress"; texts: string[] };
+
+export interface StressResults {
+  load: null;
+  stress: string[];
+}
+
 type HiddenPyMethod = "overlaps" | "alignVectors";
 
 export type Request =
@@ -230,6 +241,7 @@ export type Request =
   | { method: "boot"; baseUrl: string }
   | { method: "loadModel"; device: Device; autoDevice: EmbeddingDevice }
   | { method: "speedTest"; speed: SpeedSamples }
+  | { method: "addStress"; texts: string[] }
   | ({ method: "align" } & AlignParams);
 
 export type Method = Request["method"];
@@ -238,6 +250,7 @@ export interface Results extends Omit<PyResults, HiddenPyMethod | "boot"> {
   boot: null;
   loadModel: null;
   speedTest: SpeedResult;
+  addStress: string[];
   align: AlignOutput;
 }
 

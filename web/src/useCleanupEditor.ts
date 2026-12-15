@@ -23,7 +23,13 @@ import {
 import { canRedo, canUndo, historyReducer } from "./state/history";
 import { MATCHED_WARNING } from "./state/messages";
 import type { SideState } from "./state/project";
-import { type SearchResult, findMatches } from "./state/search";
+import {
+  type Direction,
+  type SearchResult,
+  findMatches,
+  matchPosition,
+  nextMatch,
+} from "./state/search";
 import {
   NO_SELECTION,
   type Selection,
@@ -47,6 +53,7 @@ export interface CleanupEditor {
   usePattern: boolean;
   search: SearchResult;
   matches: ReadonlySet<number>;
+  matchPosition: number | null;
   can: Availability;
   undoable: boolean;
   redoable: boolean;
@@ -55,6 +62,7 @@ export interface CleanupEditor {
   setQuery: (query: string) => void;
   setUsePattern: (value: boolean) => void;
   selectMatches: () => void;
+  jumpToMatch: (direction: Direction) => void;
   selectEverything: () => void;
   deleteSelected: () => void;
   deleteBefore: () => void;
@@ -152,6 +160,7 @@ export function useCleanupEditor(
     usePattern,
     search,
     matches,
+    matchPosition: matchPosition(search.indices, selection.active),
     can: availability(side, selected),
     undoable: canUndo(data.history),
     redoable: canRedo(data.history),
@@ -163,6 +172,12 @@ export function useCleanupEditor(
     setQuery,
     setUsePattern,
     selectMatches: () => setSelection(selectIndices(search.indices)),
+    jumpToMatch: (direction) => {
+      const index = nextMatch(search.indices, selection.active, direction);
+      if (index === null) return;
+      setSelection(selectIndices([index]));
+      setError(null);
+    },
     selectEverything: () => setSelection(selectAll(side.sentences.length)),
     deleteSelected: () => {
       if (selected.length === 0) return;

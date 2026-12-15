@@ -21,6 +21,7 @@ import {
 import { useAutosave } from "./useAutosave";
 import { useFileJobs } from "./useFileJobs";
 import { useJobs } from "./useJobs";
+import { useLanguageDetection } from "./useLanguageDetection";
 import { useReader } from "./useReader";
 
 export default function App() {
@@ -32,6 +33,8 @@ export default function App() {
   );
   useReader(engine, "source", state.source, dispatch);
   useReader(engine, "target", state.target, dispatch);
+  useLanguageDetection("source", state.source, dispatch);
+  useLanguageDetection("target", state.target, dispatch);
   const jobs = useJobs(engine, state, dispatch, state.step === "align");
   const files = useFileJobs(engine, state, dispatch);
   const autosave = useAutosave(state, dispatch);
@@ -96,7 +99,12 @@ export default function App() {
         )}
         {state.step === "details" && <DetailsStep state={state} dispatch={dispatch} />}
         {state.step === "download" && (
-          <DownloadStep state={state} files={files} onNewBook={startNewBook} />
+          <DownloadStep
+            state={state}
+            files={files}
+            progress={engine.progress}
+            onNewBook={startNewBook}
+          />
         )}
         {showEngine && (
           <EnginePanel

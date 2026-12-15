@@ -20,7 +20,7 @@ from bibooks.project import (
 
 SENTENCE_COUNT = 30
 MAX_SIZE = 4
-FORBIDDEN_MODULES = ("tqdm", "onnxruntime", "cappa", "udar", "huggingface_hub")
+FORBIDDEN_MODULES = ("tqdm", "onnxruntime", "cappa", "ruaccent", "huggingface_hub")
 
 type EmbedderFactory = Callable[[list[str], list[str]], PrecomputedEmbeddings]
 

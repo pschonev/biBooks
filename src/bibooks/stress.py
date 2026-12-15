@@ -1,35 +1,40 @@
+import re
 from collections.abc import Sequence
 from dataclasses import replace
+from functools import cache
 
 from tqdm import tqdm
 
 from bibooks.domain import AlignedPair
 
-SPACING_FIXES = (
-    (" ,", ","),
-    ("« ", "«"),
-    (" »", "»"),
-    ("< ", "<"),
-    (" >", ">"),
-    ("( ", "("),
-    (" )", ")"),
+ACUTE = "́"
+STRESSED_VOWEL = re.compile(r"\+([аеёиоуыэюяАЕЁИОУЫЭЮЯ])")
+INSTALL_HINT = (
+    "Russian stress marks need the 'russian' extra: "
+    "uv tool install 'bibooks[russian] @ git+https://github.com/pschonev/biBooks'"
 )
 
 
-def add_russian_stress(text: str) -> str:
-    """Mark stress with combining acute accents using udar."""
+def plus_to_acute(text: str) -> str:
+    """Turn ruaccent's "+" before a stressed vowel into a combining acute accent after it."""
+    return STRESSED_VOWEL.sub(lambda m: m.group(1) + ACUTE, text)
+
+
+@cache
+def load_accentuator():
+    """Load ruaccent in tiny mode (downloads the models on first use)."""
     try:
-        import udar  # noqa: PLC0415
+        from ruaccent import RUAccent  # noqa: PLC0415
     except ImportError as e:
-        msg = (
-            "Russian stress marks need the 'russian' extra: "
-            "uv tool install 'bibooks[russian] @ git+https://github.com/pschonev/biBooks' (Python 3.12)"
-        )
-        raise ImportError(msg) from e
-    stressed = udar.Document(text).stressed()
-    for before, after in SPACING_FIXES:
-        stressed = stressed.replace(before, after)
-    return stressed
+        raise ImportError(INSTALL_HINT) from e
+    accentuator = RUAccent()
+    accentuator.load(omograph_model_size="tiny2", use_dictionary=False, tiny_mode=True)
+    return accentuator
+
+
+def add_russian_stress(text: str) -> str:
+    """Mark stress with combining acute accents using ruaccent."""
+    return plus_to_acute(load_accentuator().process_all(text))
 
 
 def stress_pairs(pairs: Sequence[AlignedPair]) -> list[AlignedPair]:

@@ -110,6 +110,7 @@ class ProjectSettings(msgspec.Struct, frozen=True, kw_only=True):
     layout: Layout = "vertical"
     max_alignment_size: int = DEFAULT_MAX_ALIGNMENT_SIZE
     chapter_regex: str | None = None
+    stress: bool = False
 
 
 class ProjectFile(msgspec.Struct, frozen=True, kw_only=True):
