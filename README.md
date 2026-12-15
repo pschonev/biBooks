@@ -71,10 +71,10 @@ After aligning, `create` logs one line with the number of pairs, the share of un
 A `.bibooks.json` project is a versioned, self-contained snapshot: metadata (with cover), both texts with their cleaned sentences, chapter starts, the alignment and the settings. The web app saves and opens them. Build an EPUB from one without aligning again:
 
 ```bash
-bibooks build-project book.bibooks.json -o out.epub [--stress] [--save-alignment-json]
+bibooks build-project book.bibooks.json -o out.epub [--stress] [--join-short-pairs] [--save-alignment-json]
 ```
 
-Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` (or `"stress": true` in the file's settings) needs a Russian source.
+Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` (or `"stress": true` in the file's settings) needs a Russian source. `--join-short-pairs` (or `"join_short_pairs": true` in the settings) joins very short pairs with the pair before them.
 
 ### TOML config
 
@@ -122,6 +122,7 @@ Relative paths are resolved against the config file's directory.
 | `source` | `stress` | `false` | Add Russian stress marks with ruaccent (needs the `russian` extra) |
 | `output` | `path` | required | EPUB file to write |
 | `output` | `layout` | `"vertical"` | `"vertical"` or `"side-by-side"` |
+| `output` | `join_short_pairs` | `false` | Join very short pairs (both sides up to 60 characters) with the pair before them in the book; the alignment is unchanged. CLI: `--join-short-pairs` |
 | `output` | `save_alignment_json` | `false` | Also write `<output>.align.json` |
 | `alignment` | `embedding_backend` | `"onnx"` | `"onnx"` or `"sentence-transformers"` |
 | `alignment` | `model_name` | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | Hugging Face model repository |

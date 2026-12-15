@@ -137,7 +137,13 @@ def render_book(
     chapters = split_chapters(
         final_pairs, source_sentences, chapter_regex, meta.title, chapter_starts
     )
-    files = render_epub(chapters, meta, output.layout, datetime.now(UTC))
+    files = render_epub(
+        chapters,
+        meta,
+        output.layout,
+        datetime.now(UTC),
+        join_short=output.join_short_pairs,
+    )
     write_epub(output.path, files)
     logger.info(
         "Wrote %s (%d chapters, %d pairs)",
@@ -183,7 +189,12 @@ def run(config: AppConfig) -> Path:
 
 
 def run_project(
-    project_path: Path, output_path: Path, *, stress: bool, save_alignment_json: bool
+    project_path: Path,
+    output_path: Path,
+    *,
+    stress: bool,
+    save_alignment_json: bool,
+    join_short_pairs: bool = False,
 ) -> Path:
     """Render the EPUB of a project file without aligning again."""
     project = load_project(project_path.read_bytes())
@@ -196,6 +207,7 @@ def run_project(
         OutputConfig(
             path=output_path,
             layout=project.settings.layout,
+            join_short_pairs=join_short_pairs or project.settings.join_short_pairs,
             save_alignment_json=save_alignment_json,
         ),
         stress=stress or project.settings.stress,

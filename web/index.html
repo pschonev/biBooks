@@ -4,10 +4,19 @@
     <script src="./coi-serviceworker.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Applies the saved theme before first paint; the key matches state/theme.ts. -->
+    <script>
+      try {
+        var theme = localStorage.getItem("bibooks-theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.setAttribute("data-theme", theme);
+        }
+      } catch (e) {}
+    </script>
     <title>biBooks: bilingual e-books in your browser</title>
     <link rel="icon" href="data:," />
   </head>
-  <body class="bg-white text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+  <body class="bg-bezel text-ink antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,5 +1,6 @@
-import { Download, RotateCcw, Save } from "lucide-react";
+import { Download, RotateCcw, Save, TriangleAlert } from "lucide-react";
 import type { Progress } from "../engine/protocol";
+import { findLanguage } from "../languages";
 import type { AppState } from "../state/app";
 import { NEW_BOOK_WARNING } from "../state/messages";
 import { toProjectFile } from "../state/projectFile";
@@ -20,6 +21,7 @@ const ICON = "h-4 w-4";
 
 export function DownloadStep({ state, files, progress, onNewBook }: DownloadStepProps) {
   const { metadata } = toProjectFile(state);
+  const sourceLanguage = findLanguage(metadata.source_language)?.name ?? "your language";
   const busy = files.busy !== null;
   const view =
     files.busy === STRESS_BUSY_LABEL
@@ -101,14 +103,22 @@ export function DownloadStep({ state, files, progress, onNewBook }: DownloadStep
             Send to Kindle, or copy it over USB.
           </li>
           <li>Kobo: connect the e-reader with USB and copy the file into its folder.</li>
-          <li>
-            Looking up words: dictionaries for Kindle can be made with{" "}
+        </ul>
+      </section>
+
+      <section aria-label="Dictionary" className={`${CARD} flex gap-3 text-sm`}>
+        <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
+        <div className="space-y-1">
+          <h2 className="font-semibold">Tap-to-define needs a dictionary</h2>
+          <p>
+            Kindle has no free dictionaries for most language pairs. Build one for{" "}
+            {sourceLanguage} with{" "}
             <a href={DICTIONARY_URL} target="_blank" rel="noreferrer" className={LINK}>
               wiktionary-to-kindle
-            </a>
-            .
-          </li>
-        </ul>
+            </a>{" "}
+            (free, open source).
+          </p>
+        </div>
       </section>
 
       <section aria-label="Start over" className={`${CARD} space-y-2`}>

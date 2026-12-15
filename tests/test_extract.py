@@ -22,7 +22,10 @@ from bibooks.extract import (
     sentences_from_paragraphs,
     trim_gutenberg,
 )
+from bibooks.extract.text import is_punctuation_only, mend_sentences, split_paragraph
 
+GERMAN_BOOK = Path(__file__).parent.parent / "books" / "hero" / "DE_hero.txt"
+EXCERPT_LINES = 200
 MODIFIED = datetime(2025, 1, 1, tzinfo=UTC)
 START = "*** START OF THE PROJECT GUTENBERG EBOOK TEST ***"
 END = "*** END OF THE PROJECT GUTENBERG EBOOK TEST ***"
@@ -54,6 +57,68 @@ def test_unsupported_language_falls_back_to_regex_splitter() -> None:
         "Ena poved.",
         "Druga poved.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("paragraph", "language", "expected"),
+    [
+        (
+            "»Sie sind wahrscheinlich nicht lange im Kaukasus?«",
+            "de",
+            ["»Sie sind wahrscheinlich nicht lange im Kaukasus?«"],
+        ),
+        (
+            "»Wir sind Reisegefährten, wie es scheint?« Er nickte.",
+            "de",
+            ["»Wir sind Reisegefährten, wie es scheint?«", "Er nickte."],
+        ),
+        ("»Gut!« erwiderte Asamat.", "de", ["»Gut!« erwiderte Asamat."]),
+        (
+            "Er sagte: »Komm!« Dann ging er.",
+            "de",
+            ["Er sagte: »Komm!«", "Dann ging er."],
+        ),
+        (
+            "„Wirklich?“ fragte er. Dann ging er.",
+            "de",
+            ["„Wirklich?“ fragte er.", "Dann ging er."],
+        ),
+        (
+            "«Вы читали Пушкина?» — спросила она.",
+            "ru",
+            ["«Вы читали Пушкина?» — спросила она."],
+        ),
+        (
+            '"Is it so?" he asked. "Yes!" she said.',
+            "en",
+            ['"Is it so?" he asked.', '"Yes!" she said.'],
+        ),
+        (
+            "– Вы, верно, недавно на Кавказе? – С год, – отвечал я.",
+            "ru",
+            ["– Вы, верно, недавно на Кавказе?", "– С год, – отвечал я."],
+        ),
+    ],
+)
+def test_quotes_stay_with_their_sentence(
+    paragraph: str, language: str, expected: list[str]
+) -> None:
+    assert split_paragraph(paragraph, language) == expected
+
+
+def test_punctuation_only_pieces_join_their_neighbours() -> None:
+    assert mend_sentences(["Wait.", "..."]) == ["Wait. ..."]
+    assert mend_sentences(["–", "Yes."]) == ["– Yes."]
+    assert mend_sentences(["»", "Yes."]) == ["»Yes."]
+
+
+@pytest.mark.skipif(not GERMAN_BOOK.exists(), reason="sample book is not available")
+def test_german_excerpt_has_no_stray_quote_sentences() -> None:
+    lines = [ln for ln in GERMAN_BOOK.read_text("utf-8").splitlines() if ln.strip()]
+    sentences = sentences_from_paragraphs(lines[:EXCERPT_LINES], "de")
+    assert sentences
+    assert not [s for s in sentences if is_punctuation_only(s)]
+    assert not [s for s in sentences if s.startswith("«")]
 
 
 def test_hard_wrapped_blocks_become_single_paragraphs() -> None:
@@ -335,3 +400,22 @@ def test_invalid_epub_is_a_value_error(tmp_path: Path) -> None:
     path.write_bytes(b"not a zip")
     with pytest.raises(ValueError, match="Not a valid EPUB"):
         extract_sentences(path, "en")
+
+
+def test_spaced_ellipsis_before_closing_quote_stays_with_its_sentence() -> None:
+    nbsp = "\u00a0"
+    paragraph = f"»Und jetzt?{nbsp}.{nbsp}.{nbsp}.« Er schwieg."
+    sentences = split_paragraph(paragraph, "de")
+    assert sentences[-1] == "Er schwieg."
+    assert sentences[0].startswith("»Und jetzt?")
+    assert sentences[0].endswith("«")
+
+
+def test_non_breaking_spaces_do_not_lose_text() -> None:
+    nbsp = " "
+    paragraph = (
+        f"»In diesem Fall werde ich es dir verschaffen, aber unter einer Bedingung{nbsp}.{nbsp}.{nbsp}. "
+        f"Schwöre mir, dass du sie erfüllen wirst{nbsp}.{nbsp}.{nbsp}.«"
+    )
+    joined = "".join(split_paragraph(paragraph, "de")).replace(" ", "")
+    assert joined == paragraph.replace(nbsp, "").replace(" ", "")

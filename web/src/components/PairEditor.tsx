@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Merge, Scissors, Unlink } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Merge, Scissors, Undo2, Unlink } from "lucide-react";
 import { type PairSide, isValidSplit } from "../state/alignment";
 import type { ProjectPair } from "../state/project";
 import type { AlignmentEditor } from "../useAlignmentEditor";
@@ -8,6 +8,7 @@ interface PairEditorProps {
   editor: AlignmentEditor;
   index: number;
   pair: ProjectPair;
+  isSpot: boolean;
   sentences: Record<PairSide, readonly string[]>;
 }
 
@@ -31,7 +32,7 @@ function CutButton({ side, position, chosen, onChoose }: CutProps) {
       aria-pressed={chosen}
       aria-label={`Cut the ${SIDE_TITLE[side].toLowerCase()} here, after ${position} ${position === 1 ? "sentence" : "sentences"}`}
       onClick={onChoose}
-      className={`mx-0.5 inline-flex h-6 w-3 items-center justify-center rounded ${FOCUS} ${chosen ? "bg-indigo-600" : "bg-slate-300 hover:bg-indigo-300 dark:bg-slate-700"}`}
+      className={`mx-0.5 inline-flex h-6 w-3 items-center justify-center rounded ${FOCUS} ${chosen ? "bg-indigo-600" : "bg-slate-300 hover:bg-indigo-400 dark:bg-slate-700"}`}
     />
   );
 }
@@ -108,17 +109,38 @@ function SideChips({ side, pair, sentences, editor, index }: SideChipsProps) {
   );
 }
 
-export function PairEditor({ editor, index, pair, sentences }: PairEditorProps) {
+export function PairEditor({ editor, index, pair, isSpot, sentences }: PairEditorProps) {
   const draft = editor.splitting;
   const matched = pair.source.length > 0 && pair.target.length > 0;
   return (
-    <div className="space-y-3 border-t border-indigo-200 bg-white/60 px-3 py-3 dark:border-indigo-900 dark:bg-slate-950/40">
+    <div className="space-y-3 border-t border-indigo-200 bg-white/60 px-3 py-3">
       <div className="grid gap-4 md:grid-cols-2">
         <SideChips side="source" pair={pair} sentences={sentences.source} editor={editor} index={index} />
         <SideChips side="target" pair={pair} sentences={sentences.target} editor={editor} index={index} />
       </div>
       {draft === null ? (
         <div className="flex flex-wrap gap-1.5">
+          {isSpot && (
+            <button
+              type="button"
+              onClick={() => editor.approve(true)}
+              title="Mark this pair as checked, so it is no longer listed as a spot"
+              className={BUTTON_SMALL_PRIMARY}
+            >
+              <Check className={ICON} aria-hidden="true" />
+              Looks right
+            </button>
+          )}
+          {pair.approved && (
+            <button
+              type="button"
+              onClick={() => editor.approve(false)}
+              className={BUTTON_SMALL}
+            >
+              <Undo2 className={ICON} aria-hidden="true" />
+              Undo approval
+            </button>
+          )}
           <button
             type="button"
             disabled={index === editor.pairs.length - 1}
@@ -149,7 +171,7 @@ export function PairEditor({ editor, index, pair, sentences }: PairEditorProps) 
           </button>
         </div>
       ) : (
-        <div className="space-y-2 rounded-lg bg-indigo-50 p-3 dark:bg-indigo-950/40">
+        <div className="space-y-2 rounded-lg bg-indigo-50 p-3">
           <p className="text-sm">
             Click between the sentences where the pair should be cut. Everything before the
             marks stays in this pair, the rest becomes the next pair.

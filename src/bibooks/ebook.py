@@ -26,6 +26,8 @@ CSS_FILES: Mapping[Layout, str] = {
     "vertical": "vertical.css",
     "side-by-side": "side_by_side.css",
 }
+SHORT_SIDE_MAX_CHARS = 60
+JOINED_PAIR_MAX_CHARS = 300
 ALIGNMENT_JSON_SUFFIX = ".align.json"
 IDENTIFIER_NAMESPACE = uuid.NAMESPACE_URL
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
@@ -65,6 +67,71 @@ def read_asset(name: str) -> bytes:
     return (files("bibooks") / "assets" / name).read_bytes()
 
 
+def join_text(first: str, second: str) -> str:
+    return " ".join(part for part in (first, second) if part)
+
+
+def is_short_pair(pair: AlignedPair) -> bool:
+    return (
+        len(pair.source_text.strip()) <= SHORT_SIDE_MAX_CHARS
+        and len(pair.target_text.strip()) <= SHORT_SIDE_MAX_CHARS
+    )
+
+
+def merge_pairs(first: AlignedPair, second: AlignedPair) -> AlignedPair:
+    has_display = first.source_display is not None or second.source_display is not None
+    return AlignedPair(
+        source_indices=first.source_indices + second.source_indices,
+        target_indices=first.target_indices + second.target_indices,
+        source_text=join_text(first.source_text, second.source_text),
+        target_text=join_text(first.target_text, second.target_text),
+        score=min(first.score, second.score),
+        source_display=(
+            join_text(display_text(first), display_text(second))
+            if has_display
+            else None
+        ),
+    )
+
+
+def join_short_pairs(pairs: Sequence[AlignedPair]) -> tuple[AlignedPair, ...]:
+    """Merge each short pair into the pair before it while that stays under the length cap."""
+    joined: list[AlignedPair] = []
+    for pair in pairs:
+        previous = joined[-1] if joined else None
+        if (
+            previous is not None
+            and is_short_pair(pair)
+            and len(previous.source_text) + len(previous.target_text)
+            < JOINED_PAIR_MAX_CHARS
+        ):
+            joined[-1] = merge_pairs(previous, pair)
+        else:
+            joined.append(pair)
+    return tuple(joined)
+
+
+def join_short_chapters(chapters: Sequence[Chapter]) -> list[Chapter]:
+    """Join short pairs within each chapter, never across chapter boundaries."""
+    return [Chapter(c.title, join_short_pairs(c.pairs)) for c in chapters]
+
+
+def layout_css(layout: Layout) -> str:
+    return read_asset(CSS_FILES[layout]).decode("utf-8")
+
+
+def render_preview(
+    chapter: Chapter, source_language: str, target_language: str, layout: Layout
+) -> str:
+    """One chapter as a standalone HTML page with the layout's CSS inlined."""
+    return ENVIRONMENT.get_template("chapter.xhtml.jinja").render(
+        src_lang=source_language,
+        tgt_lang=target_language,
+        chapter=chapter_views([chapter])[0],
+        inline_css=layout_css(layout),
+    )
+
+
 def chapter_views(chapters: Sequence[Chapter]) -> list[ChapterView]:
     return [
         ChapterView(
@@ -86,12 +153,14 @@ def render_epub(
     meta: BookMeta,
     layout: Layout,
     modified: datetime,
+    *,
+    join_short: bool = False,
 ) -> dict[str, bytes]:
     """Render all EPUB files as a mapping of archive path to content."""
     if not chapters:
         msg = "Cannot build an EPUB without chapters"
         raise ValueError(msg)
-    views = chapter_views(chapters)
+    views = chapter_views(join_short_chapters(chapters) if join_short else chapters)
     cover = None if meta.cover is None else cover_view(meta.cover)
     context = {
         "title": meta.title,

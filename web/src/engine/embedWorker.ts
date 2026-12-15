@@ -86,6 +86,14 @@ function reportDownload(info: ProgressInfo): void {
   post({ type: "progress", progress });
 }
 
+function reportCacheLoad(info: ProgressInfo): void {
+  if (info.status !== "progress_total") return;
+  post({
+    type: "progress",
+    progress: makeProgress("model", "Loading the language model", info.progress / 100),
+  });
+}
+
 function configureThreads(threads: number): void {
   if (threadsConfigured) return;
   const wasm = env.backends.onnx.wasm;
@@ -93,14 +101,16 @@ function configureThreads(threads: number): void {
   threadsConfigured = true;
 }
 
-function createExtractor(
+async function createExtractor(
   model: ModelInfo,
   device: EmbeddingDevice,
 ): Promise<FeatureExtractionPipeline> {
+  // transformers.js reports cache reads like downloads, so decide up front.
+  const cached = await isModelCached(model);
   return pipeline("feature-extraction", model.name, {
     dtype: parseDtype(model.dtype),
     device,
-    progress_callback: reportDownload,
+    progress_callback: cached ? reportCacheLoad : reportDownload,
   });
 }
 

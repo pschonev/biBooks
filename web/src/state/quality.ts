@@ -6,9 +6,11 @@ export const GOOD_UNMATCHED_SHARE = 0.02;
 
 const P90_FRACTION = 0.9;
 const PERCENT = 100;
+const TINY_SHARE = 0.001;
+const DECIMAL_SHARE = 0.1;
 
 export type Verdict = "good" | "check" | "problem";
-export type Certainty = "high" | "medium" | "low" | "none" | "edited";
+export type Certainty = "high" | "medium" | "low" | "none" | "edited" | "approved";
 
 export interface QualityReport {
   pairCount: number;
@@ -62,8 +64,12 @@ export function matchedScores(pairs: readonly ProjectPair[]): number[] {
     .sort((a, b) => a - b);
 }
 
-function percentText(share: number): string {
-  return `${Math.round(share * PERCENT)}%`;
+export function percentText(share: number): string {
+  if (share <= 0) return "0%";
+  if (share < TINY_SHARE) return "<0.1%";
+  const percent = share * PERCENT;
+  if (share >= DECIMAL_SHARE) return `${Math.round(percent)}%`;
+  return `${percent.toFixed(1).replace(/\.0$/, "")}%`;
 }
 
 function sentenceCount(pairs: readonly ProjectPair[]): number {
@@ -105,6 +111,7 @@ export function verdictOf(report: QualityReport): Verdict {
 }
 
 export function certaintyOf(pair: ProjectPair, report: QualityReport): Certainty {
+  if (pair.approved) return "approved";
   if (isUnmatched(pair)) return "none";
   if (pair.score === null) return "edited";
   if (pair.score >= report.p90Score) return "low";

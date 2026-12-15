@@ -65,9 +65,11 @@ def test_create_arguments_become_config(runner: CommandRunner[Bibooks]) -> None:
         "--src-lang",
         "ru",
         "--stress",
+        "--join-short-pairs",
     )
     assert isinstance(parsed.command, Create)
     config = parsed.command.to_config()
+    assert config.output.join_short_pairs
     assert config.book.title is None
     assert config.source.path == Path("a.txt")
     assert config.source.language == "ru"

@@ -85,6 +85,86 @@ def test_browser_flow_extracts_cleans_aligns_and_builds_epub(
     assert decoded[0]["source_text"] == source[0]
 
 
+def preview_request(**changes: object) -> web.BookRequest:
+    fields = {
+        "title": "Test",
+        "author": "Me",
+        "source_language": "en",
+        "target_language": "de",
+        **changes,
+    }
+    return msgspec.convert(fields, web.BookRequest)
+
+
+def numbered_pairs(count: int, source: str = "Source") -> list[web.PairDTO]:
+    return [
+        web.PairDTO([i], [i], f"{source} {i}.", f"Target {i}.", 1.0)
+        for i in range(count)
+    ]
+
+
+def test_preview_html_is_a_standalone_page_with_the_layout_css() -> None:
+    pairs = numbered_pairs(3)
+    html = web.preview_html(pairs, [p.source_text for p in pairs], preview_request())
+    assert html.lstrip().startswith("<!DOCTYPE html>")
+    assert "<h1>Test</h1>" in html
+    assert "Source 0." in html
+    assert "Target 0." in html
+    assert "<style>" in html
+    assert "display: table" not in html
+    side_by_side = web.preview_html(
+        pairs,
+        [p.source_text for p in pairs],
+        preview_request(layout="side-by-side"),
+    )
+    assert "display: table" in side_by_side
+    assert "<link" not in side_by_side
+
+
+def test_preview_html_shows_at_most_max_pairs_of_the_first_chapter() -> None:
+    pairs = numbered_pairs(50)
+    sources = [p.source_text for p in pairs]
+    assert (
+        web.preview_html(pairs, sources, preview_request()).count('class="pair"') == 40
+    )
+    limited = web.preview_html(pairs, sources, preview_request(), max_pairs=5)
+    assert limited.count('class="pair"') == 5
+    chaptered = preview_request(
+        chapter_starts=[{"sentence_index": 10, "title": "Second"}]
+    )
+    first_chapter = web.preview_html(pairs, sources, chaptered, max_pairs=20)
+    assert first_chapter.count('class="pair"') == 10
+    assert "Source 10." not in first_chapter
+
+
+def test_preview_html_uses_stress_display_and_honours_join_short() -> None:
+    pairs = [
+        web.PairDTO(
+            [0], [0], "Long source sentence here.", "Lange Zeile.", 1.0, "Lóng"
+        ),
+        web.PairDTO([1], [1], "- Yes.", "- Ja.", 1.0, "- Yés."),
+    ]
+    sources = [p.source_text for p in pairs]
+    plain = web.preview_html(pairs, sources, preview_request())
+    assert plain.count('class="pair"') == 2
+    assert "Lóng" in plain
+    joined = web.preview_html(pairs, sources, preview_request(join_short_pairs=True))
+    assert joined.count('class="pair"') == 1
+    assert "Lóng - Yés." in joined
+    assert "Lange Zeile. - Ja." in joined
+
+
+def test_preview_html_escapes_text() -> None:
+    pairs = [web.PairDTO([0], [0], "<b>&", "x", 1.0)]
+    html = web.preview_html(pairs, ["<b>&"], preview_request())
+    assert "&lt;b&gt;&amp;" in html
+
+
+def test_preview_html_needs_pairs() -> None:
+    with pytest.raises(ValueError, match="without chapters"):
+        web.preview_html([], [], preview_request())
+
+
 def test_summary_reports_unmatched_pairs() -> None:
     pairs = [
         web.PairDTO([0], [0], "a", "b", 0.8),

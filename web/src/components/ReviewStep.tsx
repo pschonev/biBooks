@@ -20,6 +20,7 @@ import {
   describeSpot,
   findSpots,
   spotIndexAt,
+  spotRows,
   stepSpot,
 } from "../state/spots";
 import { chapterStartMap, pairChapterTitle, rowPosition, visibleRows } from "../state/view";
@@ -47,6 +48,7 @@ export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
   const { pairs } = editor;
   const report = useMemo(() => summarize(pairs), [pairs]);
   const spots = useMemo(() => findSpots(pairs), [pairs]);
+  const spotSet = useMemo(() => spotRows(spots), [spots]);
   const starts = useMemo(
     () => chapterStartMap(state.source.history.present.chapter_starts),
     [state.source.history.present.chapter_starts],
@@ -77,6 +79,7 @@ export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
     const spot = spots[spotIndex];
     if (spot === undefined) return;
     goToRow(spot.first);
+    editor.select(spot.first);
     setAnnouncement(describeSpot(spot));
   };
 
@@ -200,6 +203,7 @@ export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
                         editor={editor}
                         index={row}
                         pair={pair}
+                        isSpot={spotSet.has(row)}
                         sentences={{ source, target }}
                       />
                     </PairRow>

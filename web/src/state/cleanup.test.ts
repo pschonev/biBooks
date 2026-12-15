@@ -8,8 +8,10 @@ import {
   skipStart,
   splitEdited,
   splitSentence,
+  titleToChapter,
   unmarkChapter,
 } from "./cleanup";
+import { availability } from "./actions";
 import { canRedo, canUndo, createHistory, historyReducer } from "./history";
 import type { SideState } from "./project";
 
@@ -217,6 +219,42 @@ describe("chapter marks", () => {
     expect(unmarked.chapter_starts.map((s) => s.sentence_index)).toEqual([0, 1, 5, 7]);
     expect(unmarked.cleanup).toEqual([{ type: "unmark_chapter", index: 3 }]);
     expect(unmarkChapter(BOOK, 2)).toBe(BOOK);
+  });
+});
+
+describe("titleToChapter", () => {
+  it("deletes the lines and starts a chapter named after them on the next line", () => {
+    const next = titleToChapter(BOOK, [1, 2, 3], "");
+    expect(next.sentences).toEqual(["s0", "s4", "s5", "s6", "s7"]);
+    expect(starts(next)).toEqual([
+      [0, "Z"],
+      [1, "s1 s2 s3"],
+      [2, "C"],
+      [4, "Y"],
+    ]);
+    expect(next.cleanup.map((step) => step.type)).toEqual([
+      "delete_sentences",
+      "mark_chapter",
+    ]);
+  });
+
+  it("uses an edited title and replaces a start that was already on the next line", () => {
+    const next = titleToChapter(BOOK, [2], "Part One");
+    expect(starts(next)).toContainEqual([2, "Part One"]);
+    expect(next.chapter_starts.filter((s) => s.sentence_index === 2)).toHaveLength(1);
+  });
+
+  it("rejects gaps and a selection at the very end", () => {
+    expect(() => titleToChapter(BOOK, [1, 3], "x")).toThrow(RangeError);
+    expect(() => titleToChapter(BOOK, [7], "x")).toThrow(RangeError);
+    expect(() => titleToChapter(BOOK, [], "x")).toThrow(RangeError);
+  });
+
+  it("is only available for contiguous lines with a line after them", () => {
+    expect(availability(BOOK, [1, 2]).chapter).toBe(true);
+    expect(availability(BOOK, [1, 3]).chapter).toBe(false);
+    expect(availability(BOOK, [6, 7]).chapter).toBe(false);
+    expect(availability(BOOK, []).chapter).toBe(false);
   });
 });
 

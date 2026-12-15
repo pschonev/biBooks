@@ -1,5 +1,5 @@
 import { Cpu, Download, Gauge } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import type { Engine } from "../engine/useEngine";
 import type { AchievedRate, Device, SpeedResult } from "../engine/protocol";
 import {
@@ -37,6 +37,12 @@ function Row({ label, value, action }: RowProps) {
       {action}
     </div>
   );
+}
+
+function JobBar({ label, fraction }: { label: string; fraction: number }) {
+  const peak = useRef(0);
+  peak.current = Math.max(peak.current, fraction);
+  return <ProgressBar label={label} fraction={peak.current} />;
 }
 
 function summary(
@@ -114,17 +120,17 @@ export function EnginePanel({
       </dl>
       {jobs.job === "speed" && (
         <div className="mt-3">
-          <ProgressBar
+          <JobBar
             label={progress.detail || "Testing"}
-            fraction={progress.kind === "speed" ? progress.fraction : null}
+            fraction={progress.kind === "speed" ? (progress.fraction ?? 0) : 0}
           />
         </div>
       )}
       {jobs.job === "model" && (
         <div className="mt-3">
-          <ProgressBar
+          <JobBar
             label="Downloading the language model"
-            fraction={progress.kind === "model" ? progress.fraction : null}
+            fraction={progress.kind === "model" ? (progress.fraction ?? 0) : 0}
           />
         </div>
       )}

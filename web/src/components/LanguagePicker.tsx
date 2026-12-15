@@ -92,7 +92,7 @@ export function LanguagePicker({ label, value, onChange }: LanguagePickerProps) 
                 choose(language.code);
               }}
               onMouseEnter={() => setHighlight(index)}
-              className={`cursor-pointer px-3 py-2 text-sm ${index === active ? "bg-indigo-100 dark:bg-indigo-950" : ""} ${language.code === value ? "font-semibold" : ""}`}
+              className={`cursor-pointer px-3 py-2 text-sm ${index === active ? "bg-indigo-100 shadow-[inset_3px_0_0_var(--color-indigo-600)]" : ""} ${language.code === value ? "font-semibold underline decoration-1 underline-offset-4" : ""}`}
             >
               {language.name} <span className="text-slate-600 dark:text-slate-400">({language.code})</span>
             </li>

@@ -18,8 +18,8 @@ const KEYS: readonly SideKey[] = ["source", "target"];
 function tabClass(selected: boolean): string {
   const base = `flex-1 rounded-md px-3 py-2 text-sm font-medium ${FOCUS}`;
   return selected
-    ? `${base} bg-white shadow-sm dark:bg-slate-800`
-    : `${base} text-slate-600 dark:text-slate-400`;
+    ? `${base} border border-slate-500 bg-white shadow-sm dark:border-slate-400 dark:bg-slate-800`
+    : `${base} border border-transparent text-slate-600 dark:text-slate-400`;
 }
 
 export function CleanupStep({ state, dispatch }: CleanupStepProps) {

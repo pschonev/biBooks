@@ -19,6 +19,7 @@ export interface BookRequest {
   target_language: string;
   chapter_regex: string | null;
   layout: Layout;
+  join_short_pairs: boolean;
   year: string | null;
   publisher: string | null;
   description: string | null;
@@ -190,6 +191,12 @@ export type PyRequest =
       sourceSentences: string[];
       request: BookRequest;
     }
+  | {
+      method: "previewHtml";
+      pairs: Pair[];
+      sourceSentences: string[];
+      request: BookRequest;
+    }
   | { method: "alignmentJson"; pairs: Pair[] }
   | { method: "saveProject"; project: ProjectFile }
   | { method: "openProject"; bytes: Uint8Array };
@@ -203,6 +210,7 @@ export interface PyResults {
   overlaps: string[];
   alignVectors: Pair[];
   buildEpub: Uint8Array<ArrayBuffer>;
+  previewHtml: string;
   alignmentJson: Uint8Array<ArrayBuffer>;
   saveProject: Uint8Array<ArrayBuffer>;
   openProject: ProjectFile;

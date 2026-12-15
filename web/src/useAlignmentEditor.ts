@@ -11,6 +11,7 @@ import {
   moveToNext,
   moveToPrevious,
   selectionAfter,
+  setApproved,
   splitPair,
 } from "./state/alignment";
 import type { AlignmentHistory, AppAction } from "./state/app";
@@ -38,6 +39,7 @@ export interface AlignmentEditor {
   confirmSplit: () => void;
   cancelSplit: () => void;
   separate: (side: PairSide) => void;
+  approve: (approved: boolean) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -126,6 +128,10 @@ export function useAlignmentEditor(
     separate: (side) =>
       withSelected((i) =>
         commit("separate", i, (current) => detachSide(current, i, side)),
+      ),
+    approve: (approved) =>
+      withSelected((i) =>
+        commit("approve", i, (current) => setApproved(current, i, approved)),
       ),
     undo: () => travel("undo"),
     redo: () => travel("redo"),

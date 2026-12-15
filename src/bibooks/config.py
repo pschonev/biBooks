@@ -40,6 +40,7 @@ class OutputConfig(
 ):
     path: Path
     layout: Layout = "vertical"
+    join_short_pairs: bool = False
     save_alignment_json: bool = False
 
 

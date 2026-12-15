@@ -46,6 +46,7 @@ export function toBookRequest(state: AppState): BookRequest {
     target_language: metadata.target_language,
     chapter_regex: state.settings.chapter_regex,
     layout: state.settings.layout,
+    join_short_pairs: state.settings.join_short_pairs,
     year: metadata.year,
     publisher: metadata.publisher,
     description: metadata.description,

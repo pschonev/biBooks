@@ -26,10 +26,10 @@ export function ProgressBar({ label, fraction, note }: ProgressBarProps) {
         className="relative h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
       >
         {percent === null ? (
-          <div className="absolute inset-y-0 left-0 w-1/3 animate-indeterminate rounded-full bg-indigo-500 motion-reduce:animate-none" />
+          <div className="absolute inset-y-0 left-0 w-1/3 animate-indeterminate rounded-full bg-indigo-600 motion-reduce:animate-none" />
         ) : (
           <div
-            className="h-full bg-indigo-500 transition-[width] duration-300"
+            className="h-full bg-indigo-600 transition-[width] duration-300"
             style={{ width: `${percent}%` }}
           />
         )}

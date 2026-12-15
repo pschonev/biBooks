@@ -9,8 +9,14 @@ import numpy as np
 
 from bibooks.aligners.vecalign import MIN_MAX_SIZE, VecalignAligner, vecalign_overlaps
 from bibooks.core import QualityReport, align_texts, split_chapters, summarize
-from bibooks.domain import AlignedPair, BookMeta, ChapterStart, Layout
-from bibooks.ebook import alignment_json, epub_bytes, render_epub
+from bibooks.domain import AlignedPair, BookMeta, Chapter, ChapterStart, Layout
+from bibooks.ebook import (
+    alignment_json,
+    epub_bytes,
+    join_short_chapters,
+    render_epub,
+    render_preview,
+)
 from bibooks.embeddings.precomputed import PrecomputedEmbeddings
 from bibooks.extract import extract_text, filter_sentences
 from bibooks.project import (
@@ -29,6 +35,8 @@ from bibooks.project import (
     source_chapter_starts,
 )
 
+PREVIEW_MAX_PAIRS = 40
+
 
 class PairDTO(msgspec.Struct, frozen=True):
     source_indices: list[int]
@@ -46,6 +54,7 @@ class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
     target_language: str
     chapter_regex: str | None = None
     layout: Layout = "vertical"
+    join_short_pairs: bool = False
     year: str | None = None
     publisher: str | None = None
     description: str | None = None
@@ -207,20 +216,48 @@ def summary(pairs: Sequence[PairDTO]) -> QualityReportDTO:
     return report_to_dto(summarize([pair_from_dto(p) for p in pairs]))
 
 
-def build_epub(
+def request_chapters(
     pairs: Sequence[PairDTO],
     source_sentences: Sequence[str],
     request: BookRequest,
-) -> bytes:
-    domain_pairs = [pair_from_dto(p) for p in pairs]
+) -> list[Chapter]:
     starts = [ChapterStart(c.sentence_index, c.title) for c in request.chapter_starts]
-    chapters = split_chapters(
-        domain_pairs,
+    return split_chapters(
+        [pair_from_dto(p) for p in pairs],
         source_sentences,
         request.chapter_regex or None,
         request.title,
         starts,
     )
+
+
+def preview_html(
+    pairs: Sequence[PairDTO],
+    source_sentences: Sequence[str],
+    request: BookRequest,
+    *,
+    max_pairs: int = PREVIEW_MAX_PAIRS,
+) -> str:
+    """Standalone HTML page of the first chapter's first pairs, styled like the EPUB."""
+    chapters = request_chapters(pairs, source_sentences, request)
+    if request.join_short_pairs:
+        chapters = join_short_chapters(chapters)
+    if not chapters:
+        msg = "Cannot preview a book without chapters"
+        raise ValueError(msg)
+    first = chapters[0]
+    excerpt = Chapter(first.title, first.pairs[:max_pairs])
+    return render_preview(
+        excerpt, request.source_language, request.target_language, request.layout
+    )
+
+
+def build_epub(
+    pairs: Sequence[PairDTO],
+    source_sentences: Sequence[str],
+    request: BookRequest,
+) -> bytes:
+    chapters = request_chapters(pairs, source_sentences, request)
     meta = BookMeta(
         title=request.title,
         author=request.author,
@@ -231,7 +268,15 @@ def build_epub(
         description=request.description,
         cover=decode_cover(request.cover_media_type, request.cover_base64),
     )
-    return epub_bytes(render_epub(chapters, meta, request.layout, datetime.now(UTC)))
+    return epub_bytes(
+        render_epub(
+            chapters,
+            meta,
+            request.layout,
+            datetime.now(UTC),
+            join_short=request.join_short_pairs,
+        )
+    )
 
 
 def alignment_json_bytes(pairs: Sequence[PairDTO]) -> bytes:
@@ -286,5 +331,6 @@ def build_project_epub(project: ProjectFile) -> bytes:
             project_to_meta(project),
             project.settings.layout,
             datetime.now(UTC),
+            join_short=project.settings.join_short_pairs,
         )
     )

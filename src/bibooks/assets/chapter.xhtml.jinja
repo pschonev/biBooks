@@ -1,10 +1,18 @@
+{% if not inline_css %}
 <?xml version="1.0" encoding="utf-8"?>
+{% endif %}
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">
 <head>
   <meta charset="utf-8"/>
   <title>{{ chapter.title }}</title>
+{% if inline_css %}
+  <style>
+{{ inline_css | safe }}
+  </style>
+{% else %}
   <link rel="stylesheet" type="text/css" href="style.css"/>
+{% endif %}
 </head>
 <body>
   <h1>{{ chapter.title }}</h1>

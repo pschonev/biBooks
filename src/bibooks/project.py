@@ -92,6 +92,7 @@ class ProjectPair(msgspec.Struct, frozen=True, kw_only=True):
     target: list[int]
     score: float | None = None
     manual: bool = False
+    approved: bool = False
 
 
 class ProjectMetadata(msgspec.Struct, frozen=True, kw_only=True):
@@ -111,6 +112,7 @@ class ProjectSettings(msgspec.Struct, frozen=True, kw_only=True):
     max_alignment_size: int = DEFAULT_MAX_ALIGNMENT_SIZE
     chapter_regex: str | None = None
     stress: bool = False
+    join_short_pairs: bool = False
 
 
 class ProjectFile(msgspec.Struct, frozen=True, kw_only=True):

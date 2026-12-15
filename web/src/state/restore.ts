@@ -38,6 +38,7 @@ function restoreSide(side: ProjectSide): SideData {
       sentences: side.sentences,
       chapter_starts: side.chapter_starts,
       cleanup: side.cleanup,
+      deleted: side.deleted ?? [],
     }),
   };
 }
@@ -68,10 +69,21 @@ export function restoreProject(project: ProjectFile): RestoredProject {
   return {
     source: restoreSide(project.source),
     target: restoreSide(project.target),
-    settings: { ...project.settings, stress: project.settings.stress ?? false },
+    settings: {
+      ...project.settings,
+      stress: project.settings.stress ?? false,
+      join_short_pairs: project.settings.join_short_pairs ?? false,
+    },
     details: restoreDetails(project.metadata),
     cover: restoreCover(project.metadata),
     alignment:
-      project.alignment.length === 0 ? null : createHistory(project.alignment),
+      project.alignment.length === 0
+        ? null
+        : createHistory(
+            project.alignment.map((pair) => ({
+              ...pair,
+              approved: pair.approved ?? false,
+            })),
+          ),
   };
 }

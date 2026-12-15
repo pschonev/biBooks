@@ -35,11 +35,11 @@ export function canGoto(state: AppState, target: StepId): boolean {
 }
 
 function circleClass(current: boolean, done: boolean, enabled: boolean): string {
-  if (current) return "bg-indigo-600 text-white";
-  if (done) return "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200";
+  if (current) return "bg-indigo-600 text-screen";
+  if (done) return "border-2 border-indigo-600 bg-indigo-100 text-indigo-800";
   return enabled
-    ? "border border-slate-400 text-slate-700 dark:text-slate-300"
-    : "border border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-500";
+    ? "border border-slate-500 dark:border-slate-400"
+    : "border border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400";
 }
 
 export function Stepper({ state, onGoto }: StepperProps) {
@@ -70,7 +70,7 @@ export function Stepper({ state, onGoto }: StepperProps) {
                   {done ? <Check className="h-4 w-4" aria-hidden="true" /> : index + 1}
                 </span>
                 <span
-                  className={`hidden truncate lg:inline ${current ? "font-semibold" : enabled ? "" : "text-slate-500"}`}
+                  className={`hidden truncate lg:inline ${current ? "font-semibold" : enabled ? "" : "text-slate-600 dark:text-slate-400"}`}
                 >
                   {STEP_LABELS[step]}
                 </span>

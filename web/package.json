@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^5.2.0",
     "@huggingface/transformers": "^4.3.2",
     "@tanstack/react-virtual": "^3.13.0",
     "franc": "^6.2.0",

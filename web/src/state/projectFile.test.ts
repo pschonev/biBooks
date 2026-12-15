@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AlignOutput, ExtractedBook } from "../engine/protocol";
-import { moveToPrevious } from "./alignment";
+import { moveToPrevious, setApproved } from "./alignment";
 import {
   type AppState,
   appReducer,
   createInitialState,
   stepBlocker,
 } from "./app";
-import { deleteSentences, markChapter } from "./cleanup";
+import { deleteSentences, editSentence, markChapter, mergeSentences } from "./cleanup";
 import { checkCoverFile, coverMediaType } from "./details";
 import { BAD_PROJECT_MESSAGE, friendlyError } from "./errors";
 import { toProjectFile } from "./projectFile";
@@ -103,6 +103,7 @@ describe("project file", () => {
       "sentences",
     ]);
     expect(Object.keys(file.alignment[0]).sort()).toEqual([
+      "approved",
       "manual",
       "score",
       "source",
@@ -110,10 +111,28 @@ describe("project file", () => {
     ]);
     expect(Object.keys(file.settings).sort()).toEqual([
       "chapter_regex",
+      "join_short_pairs",
       "layout",
       "max_alignment_size",
       "stress",
     ]);
+  });
+
+  it("round-trips the join short pairs setting and defaults it for older files", () => {
+    const state = appReducer(aligned(), { type: "setJoinShortPairs", value: true });
+    const file = toProjectFile(state);
+    expect(file.settings.join_short_pairs).toBe(true);
+    const restored = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: structuredClone(file),
+    });
+    expect(restored.settings.join_short_pairs).toBe(true);
+    const { join_short_pairs: _join, ...older } = file.settings;
+    const legacy = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: { ...file, settings: older as typeof file.settings },
+    });
+    expect(legacy.settings.join_short_pairs).toBe(false);
   });
 
   it("round-trips the stress setting and defaults it for older files", () => {
@@ -204,13 +223,50 @@ describe("project file", () => {
     expect(state.alignment).toBeNull();
   });
 
-  it("clears the alignment when the text changes", () => {
+  it("clears the alignment when lines are merged", () => {
     let state = aligned();
     expect(state.alignment).not.toBeNull();
-    const next = deleteSentences(state.source.history.present, [3]);
+    const next = mergeSentences(state.source.history.present, 0);
     state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next } });
     expect(state.alignment).toBeNull();
     expect(state.align.status).toBe("idle");
+  });
+
+  it("keeps the alignment when lines are deleted or edited", () => {
+    let state = aligned();
+    const deleted = deleteSentences(state.source.history.present, [3]);
+    state = appReducer(state, {
+      type: "edit",
+      side: "source",
+      action: { type: "commit", next: deleted },
+    });
+    expect(state.alignment?.present.map((p) => p.source)).toEqual([[0], [1, 2]]);
+    expect(state.align.status).toBe("done");
+
+    const edited = editSentence(state.source.history.present, 0, "Uno.");
+    state = appReducer(state, {
+      type: "edit",
+      side: "source",
+      action: { type: "commit", next: edited },
+    });
+    expect(state.alignment?.present[0]).toMatchObject({ score: null, manual: true });
+    expect(state.alignment?.present[1].manual).toBe(false);
+  });
+
+  it("round-trips approved pairs and defaults the flag for older files", () => {
+    let state = aligned();
+    const pairs = state.alignment?.present ?? [];
+    state = appReducer(state, {
+      type: "alignEdit",
+      action: { type: "commit", next: setApproved(pairs, 1, true) },
+    });
+    const file = toProjectFile(state);
+    expect(file.alignment.map((p) => p.approved)).toEqual([false, true, false]);
+    const restored = restoreProject(structuredClone(file));
+    expect(restored.alignment?.present.map((p) => p.approved)).toEqual([false, true, false]);
+    const legacy = file.alignment.map(({ approved: _approved, ...rest }) => rest);
+    const old = restoreProject({ ...file, alignment: legacy as typeof file.alignment });
+    expect(old.alignment?.present.every((p) => p.approved === false)).toBe(true);
   });
 
   it("keeps the alignment when only chapters change", () => {
