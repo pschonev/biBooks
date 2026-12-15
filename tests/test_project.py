@@ -9,6 +9,7 @@ from cappa.testing import CommandRunner
 from bibooks.cli import Bibooks
 from bibooks.project import (
     ChapterStartDTO,
+    DeletedLineDTO,
     DeleteSentences,
     DropRegex,
     MarkChapter,
@@ -17,6 +18,7 @@ from bibooks.project import (
     ProjectPair,
     ProjectSettings,
     ProjectSide,
+    RestoreSentences,
     SkipStart,
     SplitSentence,
     dump_project,
@@ -99,6 +101,39 @@ def test_cleanup_steps_decode_by_tag() -> None:
     )
     side = msgspec.json.decode(data, type=ProjectSide)
     assert side.cleanup == [DeleteSentences([1, 2]), SplitSentence(0, 3)]
+
+
+def test_deleted_lines_and_restore_steps_round_trip_and_default_to_empty() -> None:
+    project = make_project()
+    side = msgspec.structs.replace(
+        project.source,
+        cleanup=[DeleteSentences([1]), RestoreSentences([1])],
+        deleted=[
+            DeletedLineDTO(position=0, text="Zero."),
+            DeletedLineDTO(position=3, text="Four."),
+        ],
+    )
+    edited = msgspec.structs.replace(project, source=side)
+    data = dump_project(edited)
+    assert load_project(data) == edited
+    decoded = msgspec.json.decode(data)
+    assert decoded["source"]["cleanup"][1] == {
+        "type": "restore_sentences",
+        "indices": [1],
+    }
+    assert decoded["source"]["deleted"][1] == {"position": 3, "text": "Four."}
+    del decoded["source"]["deleted"]
+    assert load_project(msgspec.json.encode(decoded)).source.deleted == []
+
+
+@pytest.mark.parametrize("position", [-1, 4])
+def test_deleted_line_outside_the_sentences_is_rejected(position: int) -> None:
+    project = make_project()
+    side = msgspec.structs.replace(
+        project.source, deleted=[DeletedLineDTO(position=position, text="X")]
+    )
+    with pytest.raises(ValueError, match="deleted line"):
+        dump_project(msgspec.structs.replace(project, source=side))
 
 
 def test_unknown_cleanup_step_is_rejected() -> None:

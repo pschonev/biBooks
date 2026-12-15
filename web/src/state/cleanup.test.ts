@@ -4,6 +4,7 @@ import {
   editSentence,
   markChapter,
   mergeSentences,
+  restoreDeleted,
   skipEnd,
   skipStart,
   splitEdited,
@@ -23,6 +24,7 @@ function side(count: number, starts: [number, string][] = []): SideState {
       title,
     })),
     cleanup: [],
+    deleted: [],
   };
 }
 
@@ -115,6 +117,111 @@ describe("deleteSentences", () => {
   });
 });
 
+describe("deleted lines", () => {
+  function lines(state: SideState): [number, string][] {
+    return state.deleted.map((d) => [d.position, d.text]);
+  }
+
+  it("keeps deleted lines with the number of kept lines before them", () => {
+    const cleaned = deleteSentences(BOOK, [1, 2, 5]);
+    expect(lines(cleaned)).toEqual([
+      [1, "s1"],
+      [1, "s2"],
+      [3, "s5"],
+    ]);
+    expect(lines(deleteSentences(cleaned, [0]))).toEqual([
+      [0, "s0"],
+      [0, "s1"],
+      [0, "s2"],
+      [2, "s5"],
+    ]);
+  });
+
+  it("records skipped lines in reading order", () => {
+    const cleaned = skipEnd(skipStart(BOOK, 2), 2);
+    expect(lines(cleaned)).toEqual([
+      [0, "s0"],
+      [0, "s1"],
+      [4, "s6"],
+      [4, "s7"],
+    ]);
+  });
+
+  it("keeps reading order when a later delete lands at the same position", () => {
+    const first = deleteSentences(BOOK, [2]);
+    const second = deleteSentences(first, [2]);
+    expect(lines(second)).toEqual([
+      [2, "s2"],
+      [2, "s3"],
+    ]);
+  });
+
+  it("restores lines at their original place and records their new indices", () => {
+    const cleaned = deleteSentences(BOOK, [1, 2, 5]);
+    const back = restoreDeleted(cleaned, [0, 1, 2]);
+    expect(back.sentences).toEqual(BOOK.sentences);
+    expect(back.deleted).toEqual([]);
+    expect(back.cleanup[back.cleanup.length - 1]).toEqual({
+      type: "restore_sentences",
+      indices: [1, 2, 5],
+    });
+  });
+
+  it("restores some lines and shifts the rest", () => {
+    const cleaned = deleteSentences(BOOK, [1, 2, 5]);
+    const back = restoreDeleted(cleaned, [1]);
+    expect(back.sentences).toEqual(["s0", "s2", "s3", "s4", "s6", "s7"]);
+    expect(lines(back)).toEqual([
+      [1, "s1"],
+      [4, "s5"],
+    ]);
+    const rest = restoreDeleted(back, [0]);
+    expect(rest.sentences).toEqual(["s0", "s1", "s2", "s3", "s4", "s6", "s7"]);
+    expect(lines(rest)).toEqual([[5, "s5"]]);
+  });
+
+  it("round-trips chapter starts that survived the delete", () => {
+    const back = restoreDeleted(deleteSentences(BOOK, [2]), [0]);
+    expect(back.sentences).toEqual(BOOK.sentences);
+    expect(starts(back)).toEqual(starts(BOOK));
+  });
+
+  it("keeps the starts that a delete moved onto the next line", () => {
+    const back = restoreDeleted(deleteSentences(BOOK, [1, 2, 5]), [0, 1, 2]);
+    expect(starts(back)).toEqual([
+      [0, "Z"],
+      [3, "B"],
+      [6, "C"],
+      [7, "Y"],
+    ]);
+  });
+
+  it("keeps deleted lines of a chapter title", () => {
+    const next = titleToChapter(BOOK, [1, 2, 3], "");
+    expect(lines(next)).toEqual([
+      [1, "s1"],
+      [1, "s2"],
+      [1, "s3"],
+    ]);
+  });
+
+  it("returns the same state for no choice and rejects unknown lines", () => {
+    const cleaned = deleteSentences(BOOK, [1]);
+    expect(restoreDeleted(cleaned, [])).toBe(cleaned);
+    expect(() => restoreDeleted(cleaned, [1])).toThrow(RangeError);
+  });
+
+  it("adjusts positions when lines are merged or split", () => {
+    const cleaned = deleteSentences(side(5), [3]);
+    expect(lines(mergeSentences(cleaned, 0))).toEqual([[2, "s3"]]);
+    expect(lines(mergeSentences(cleaned, 1))).toEqual([[2, "s3"]]);
+    expect(lines(mergeSentences(cleaned, 2))).toEqual([[3, "s3"]]);
+    const text: SideState = { ...cleaned, sentences: ["a b", "s1", "s2", "s4"] };
+    expect(lines(splitSentence(text, 0, 1))).toEqual([[4, "s3"]]);
+    expect(lines(splitSentence(text, 3, 1))).toEqual([[3, "s3"]]);
+  });
+});
+
 describe("editSentence", () => {
   it("replaces the text, trims it and keeps chapter starts", () => {
     const edited = editSentence(BOOK, 3, "  new text ");
@@ -168,6 +275,7 @@ describe("splitSentence", () => {
       { sentence_index: 1, title: "Two" },
     ],
     cleanup: [],
+    deleted: [],
   };
 
   it("splits at the cursor, keeps the start on the first part and shifts later ones", () => {

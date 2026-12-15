@@ -13,6 +13,7 @@ import {
   deleteSentences,
   editSentence,
   mergeSentences,
+  restoreDeleted,
   skipEnd,
   skipStart,
   splitEdited,
@@ -67,6 +68,7 @@ export interface CleanupEditor {
   deleteSelected: () => void;
   deleteBefore: () => void;
   deleteAfter: () => void;
+  restore: (which: number[]) => void;
   startEdit: () => void;
   startEditAt: (index: number) => void;
   cancelEdit: () => void;
@@ -139,8 +141,9 @@ export function useCleanupEditor(
 
   const history = (type: "undo" | "redo") => {
     const target = historyReducer(data.history, { type }).present;
-    const changesText = target.sentences !== side.sentences;
-    if (matched && changesText && !window.confirm(MATCHED_WARNING)) return;
+    const dropsMatching =
+      target.sentences !== side.sentences && !canKeepAlignment(side, target);
+    if (matched && dropsMatching && !window.confirm(MATCHED_WARNING)) return;
     setEditing(null);
     setChapterDraft(null);
     setSelection(NO_SELECTION);
@@ -200,6 +203,17 @@ export function useCleanupEditor(
       commit(
         (current) => skipEnd(current, current.sentences.length - 1 - only),
         (next) => nearestSelection(next, next.sentences.length - 1),
+      );
+    },
+    restore: (which) => {
+      commit(
+        (current) => restoreDeleted(current, which),
+        (next) => {
+          const step = next.cleanup[next.cleanup.length - 1];
+          return step.type === "restore_sentences"
+            ? selectIndices(step.indices)
+            : NO_SELECTION;
+        },
       );
     },
     startEdit: () => {

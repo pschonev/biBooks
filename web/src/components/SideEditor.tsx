@@ -32,6 +32,7 @@ export function SideEditor({
   const draft = editor.chapterDraft;
   const lines = editor.side.sentences.length;
   const chapters = editor.side.chapter_starts.length;
+  const deleted = editor.side.deleted.length;
 
   return (
     <section
@@ -47,6 +48,7 @@ export function SideEditor({
         <p className={`text-sm ${MUTED}`}>
           {lines.toLocaleString()} lines, {chapters.toLocaleString()}{" "}
           {chapters === 1 ? "chapter" : "chapters"}
+          {deleted > 0 && ` · ${deleted.toLocaleString()} deleted`}
         </p>
       </div>
       <CleanupToolbar editor={editor} />
