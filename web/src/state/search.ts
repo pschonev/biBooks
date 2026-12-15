@@ -20,6 +20,30 @@ function patternMatcher(query: string): ((text: string) => boolean) | null {
   }
 }
 
+export type Direction = "next" | "previous";
+
+export function nextMatch(
+  indices: readonly number[],
+  active: number | null,
+  direction: Direction,
+): number | null {
+  if (indices.length === 0) return null;
+  const first = indices[0];
+  const last = indices[indices.length - 1];
+  if (active === null) return direction === "next" ? first : last;
+  if (direction === "next") return indices.find((i) => i > active) ?? first;
+  return indices.findLast((i) => i < active) ?? last;
+}
+
+export function matchPosition(
+  indices: readonly number[],
+  active: number | null,
+): number | null {
+  if (active === null) return null;
+  const at = indices.indexOf(active);
+  return at === -1 ? null : at + 1;
+}
+
 export function findMatches(
   sentences: readonly string[],
   query: string,

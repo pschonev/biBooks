@@ -3,6 +3,7 @@ import { toEnginePairs } from "./alignment";
 import { type AppState, sideSentences, toProjectSide } from "./app";
 import { blankToNull, resolveCover, resolveDetails } from "./details";
 import type { ProjectFile, ProjectMetadata } from "./project";
+import { STRESS_LANGUAGE } from "./stress";
 import { safeFileName } from "./view";
 
 export const UNTITLED = "Untitled";
@@ -60,6 +61,11 @@ export function toEngineAlignment(state: AppState) {
     sideSentences(state.source),
     sideSentences(state.target),
   );
+}
+
+export function addsStress(state: AppState): boolean {
+  const { sourceLanguage } = resolveDetails(state.source, state.target, state.details);
+  return state.settings.stress && sourceLanguage === STRESS_LANGUAGE;
 }
 
 export function bookFileName(state: AppState, extension: string): string {

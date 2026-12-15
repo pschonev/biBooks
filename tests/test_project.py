@@ -207,3 +207,24 @@ def test_build_project_stress_requires_russian_source(tmp_path: Path) -> None:
             "--stress",
         )
     assert exit_info.value.code == 1
+
+
+def test_build_project_stress_setting_in_file_requires_russian_source(
+    tmp_path: Path,
+) -> None:
+    project = msgspec.structs.replace(
+        make_project(), settings=ProjectSettings(stress=True)
+    )
+    project_path = tmp_path / "book.bibooks.json"
+    project_path.write_bytes(dump_project(project))
+    with pytest.raises(SystemExit) as exit_info:
+        CommandRunner(Bibooks, color=False).invoke(
+            "build-project", str(project_path), "-o", str(tmp_path / "o.epub")
+        )
+    assert exit_info.value.code == 1
+
+
+def test_project_without_stress_setting_loads_with_default() -> None:
+    data = msgspec.json.decode(dump_project(make_project()))
+    del data["settings"]["stress"]
+    assert not load_project(msgspec.json.encode(data)).settings.stress

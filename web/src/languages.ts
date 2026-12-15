@@ -45,6 +45,48 @@ export const LANGUAGES: readonly Language[] = [
   { code: "vi", name: "Vietnamese" },
 ];
 
+export const FRANC_CODES: Readonly<Record<string, string>> = {
+  arb: "ar",
+  bul: "bg",
+  cat: "ca",
+  cmn: "zh",
+  hrv: "hr",
+  ces: "cs",
+  dan: "da",
+  nld: "nl",
+  eng: "en",
+  ekk: "et",
+  fin: "fi",
+  fra: "fr",
+  deu: "de",
+  ell: "el",
+  heb: "he",
+  hin: "hi",
+  hun: "hu",
+  ind: "id",
+  ita: "it",
+  jpn: "ja",
+  kor: "ko",
+  lvs: "lv",
+  lit: "lt",
+  zlm: "ms",
+  nob: "no",
+  pes: "fa",
+  pol: "pl",
+  por: "pt",
+  ron: "ro",
+  rus: "ru",
+  srp: "sr",
+  slk: "sk",
+  slv: "sl",
+  spa: "es",
+  swe: "sv",
+  tha: "th",
+  tur: "tr",
+  ukr: "uk",
+  vie: "vi",
+};
+
 const EXACT_CODE = 0;
 const NAME_PREFIX = 1;
 const NAME_OR_CODE_PART = 2;

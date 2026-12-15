@@ -1,8 +1,9 @@
 import { Download, RotateCcw, Save } from "lucide-react";
+import type { Progress } from "../engine/protocol";
 import type { AppState } from "../state/app";
-import { README_INSTALL_URL } from "../state/estimate";
 import { NEW_BOOK_WARNING } from "../state/messages";
 import { toProjectFile } from "../state/projectFile";
+import { STRESS_BUSY_LABEL, stressBusyView } from "../state/stress";
 import type { FileJobs } from "../useFileJobs";
 import { ProgressBar } from "./ProgressBar";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ERROR_TEXT, LINK, MUTED } from "./ui";
@@ -10,17 +11,20 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ERROR_TEXT, LINK, MUTED } from 
 interface DownloadStepProps {
   state: AppState;
   files: FileJobs;
+  progress: Progress;
   onNewBook: () => void;
 }
 
 const DICTIONARY_URL = "https://github.com/nyg/wiktionary-to-kindle";
-const CLI_COMMAND = "bibooks build-project your-book.bibooks.json -o your-book.epub --stress";
 const ICON = "h-4 w-4";
 
-export function DownloadStep({ state, files, onNewBook }: DownloadStepProps) {
+export function DownloadStep({ state, files, progress, onNewBook }: DownloadStepProps) {
   const { metadata } = toProjectFile(state);
   const busy = files.busy !== null;
-  const russian = metadata.source_language === "ru";
+  const view =
+    files.busy === STRESS_BUSY_LABEL
+      ? stressBusyView(progress)
+      : { label: files.busy ?? "", fraction: null, note: "" };
   const newBook = () => {
     if (window.confirm(NEW_BOOK_WARNING)) onNewBook();
   };
@@ -40,13 +44,30 @@ export function DownloadStep({ state, files, onNewBook }: DownloadStepProps) {
         </button>
         {files.busy !== null && (
           <div role="status">
-            <ProgressBar label={files.busy} fraction={null} />
+            <ProgressBar label={view.label} fraction={view.fraction} note={view.note} />
           </div>
         )}
         {files.error !== null && (
           <p role="alert" className={ERROR_TEXT}>
             {files.error}
           </p>
+        )}
+        {files.stressError !== null && (
+          <div role="alert" className="space-y-2">
+            <p className={ERROR_TEXT}>{files.stressError}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={files.buildEpub} className={BUTTON_SECONDARY}>
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={files.buildEpubWithoutStress}
+                className={BUTTON_SECONDARY}
+              >
+                Build without stress marks
+              </button>
+            </div>
+          </div>
         )}
         <div className="space-y-1 border-t border-slate-200 pt-4 dark:border-slate-800">
           <button type="button" disabled={busy} onClick={files.saveProject} className={BUTTON_SECONDARY}>
@@ -86,18 +107,6 @@ export function DownloadStep({ state, files, onNewBook }: DownloadStepProps) {
               wiktionary-to-kindle
             </a>
             .
-          </li>
-          <li>
-            {russian ? "Your book is Russian: " : "For Russian books: "}
-            stress marks are only available in the free command-line version. Save your
-            project, then run{" "}
-            <code className="break-all rounded bg-slate-100 px-1 py-0.5 text-xs dark:bg-slate-800">
-              {CLI_COMMAND}
-            </code>
-            .{" "}
-            <a href={README_INSTALL_URL} target="_blank" rel="noreferrer" className={LINK}>
-              How to install it
-            </a>
           </li>
         </ul>
       </section>

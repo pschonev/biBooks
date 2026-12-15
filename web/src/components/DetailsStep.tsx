@@ -1,6 +1,7 @@
 import { type Dispatch, type ReactNode, useId } from "react";
 import type { AppAction, AppState } from "../state/app";
 import { type DetailsEdits, resolveDetails } from "../state/details";
+import { STRESS_LANGUAGE } from "../state/stress";
 import { CoverPicker } from "./CoverPicker";
 import { LanguagePicker } from "./LanguagePicker";
 import { LayoutPicker } from "./LayoutPicker";
@@ -126,6 +127,25 @@ export function DetailsStep({ state, dispatch }: DetailsStepProps) {
           value={state.settings.layout}
           onChange={(layout) => dispatch({ type: "setLayout", layout })}
         />
+        {details.sourceLanguage === STRESS_LANGUAGE && (
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={state.settings.stress}
+                onChange={(event) =>
+                  dispatch({ type: "setStress", value: event.target.checked })
+                }
+                className="h-4 w-4 rounded"
+              />
+              Add stress marks to the Russian text
+            </label>
+            <p className={`ml-6 text-xs ${MUTED}`}>
+              Downloads about 27 MB the first time. Marks are added when the book is
+              built and don&apos;t change the matching.
+            </p>
+          </div>
+        )}
         <p className="text-sm">
           <strong>
             {chapters.toLocaleString()} {chapters === 1 ? "chapter" : "chapters"}

@@ -35,18 +35,13 @@ Tap-to-define in the language being learned.
 - **Our part:** keep `dc:language` and per-side `lang`/`xml:lang` attributes correct so readers pick the right dictionary. Test on a device whether Kindle honours per-paragraph `lang` in mixed-language books.
 - **Open:** other readers (Kobo, KOReader/StarDict) would need a different tool.
 
-## Reading aids in the browser (stress marks, pinyin)
+## Reading aids in the browser (pinyin)
 
-Display-only additions to the book's own text, applied after matching like the CLI's `--stress`. In the web app they would sit in the Book details step next to the layout choice.
+Display-only additions to the book's own text, applied after matching like the CLI's `--stress`. In the web app they sit in the Book details step next to the layout choice.
 
-- **Russian stress marks:** the CLI uses `udar`, which needs `hfst` (C++). `hfst` has no Pyodide build, so `udar` cannot run in the browser as is. `udar` is also GPL-3.0, which matters if it were ever bundled into the MIT web app; today it is an optional extra the user installs.
-- **Options for Russian:**
-  - Build `hfst` for Pyodide with Emscripten. Large C++ code base; effort and maintenance are high and success is uncertain.
-  - [ruaccent](https://github.com/Den4ikAI/ruaccent) (MIT, maintained): ONNX models plus a dictionary, so it could run on the same transformers.js/onnxruntime-web path as the embeddings. Its smallest usable set is still tens of MB, and the Python package pulls in `transformers`, so the browser side would need its own small loader. Accuracy on homographs depends on the model size.
-  - A plain dictionary lookup (word form → stressed form, e.g. from Wiktionary data). Small and fast, but no homograph handling.
-- **Chinese pinyin:** [pypinyin](https://github.com/mozillazg/python-pinyin) is pure Python, MIT, about 0.8 MB, and installs in Pyodide with micropip. Showing it as ruby text (`<ruby>`) is EPUB 3 standard, but rendering differs between e-readers, so it needs device testing. This is the cheapest reading aid to add, in both the CLI and the browser.
-- **Recommendation:** start with pinyin (small, no new runtime). For Russian in the browser, evaluate ruaccent's smallest model against `udar` on a sample text before committing; keep `udar` as the CLI path.
-- **Effort:** pinyin small; Russian in the browser medium (ruaccent) to large (hfst build).
+- **Russian stress marks (done):** [ruaccent](https://github.com/Den4ikAI/ruaccent) (MIT) in tiny mode, in the CLI (`russian` extra) and in the browser (a TypeScript port in `web/src/stress`, about 27 MB of models downloaded on first use). `web/src/stress/ruaccentParity.test.ts` compares the port with the Python output when `RUACCENT_MODELS` points at the downloaded models.
+- **Chinese pinyin (idea):** [pypinyin](https://github.com/mozillazg/python-pinyin) is pure Python, MIT, about 0.8 MB, and installs in Pyodide with micropip. Showing it as ruby text (`<ruby>`) is EPUB 3 standard, but rendering differs between e-readers, so it needs device testing. This is the cheapest reading aid to add, in both the CLI and the browser.
+- **Effort:** small.
 
 ## Desktop app
 

@@ -27,6 +27,7 @@ function restoreSide(side: ProjectSide): SideData {
     pastedInput: null,
     language: side.language,
     languageTouched: true,
+    languageSource: null,
     autoClean: true,
     status: "ready",
     error: null,
@@ -67,7 +68,7 @@ export function restoreProject(project: ProjectFile): RestoredProject {
   return {
     source: restoreSide(project.source),
     target: restoreSide(project.target),
-    settings: project.settings,
+    settings: { ...project.settings, stress: project.settings.stress ?? false },
     details: restoreDetails(project.metadata),
     cover: restoreCover(project.metadata),
     alignment:

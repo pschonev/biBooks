@@ -24,6 +24,7 @@ import {
   historyReducer,
 } from "./history";
 import { normalizeLanguageCode } from "../languages";
+import { type LanguageSource, chooseLanguage } from "./language";
 import type {
   Layout,
   ProjectFile,
@@ -54,6 +55,7 @@ export interface SideData {
   pastedInput: SideInput | null;
   language: string;
   languageTouched: boolean;
+  languageSource: LanguageSource | null;
   autoClean: boolean;
   status: ReadStatus;
   error: string | null;
@@ -90,6 +92,12 @@ export type AppAction =
   | { type: "setFile"; side: SideKey; input: SideInput | null }
   | { type: "setPasted"; side: SideKey; text: string }
   | { type: "setLanguage"; side: SideKey; language: string }
+  | {
+      type: "languageDetected";
+      side: SideKey;
+      language: string;
+      sentences: readonly string[];
+    }
   | { type: "setAutoClean"; side: SideKey; value: boolean }
   | { type: "readStart"; side: SideKey }
   | { type: "readDone"; side: SideKey; book: ExtractedBook }
@@ -106,6 +114,7 @@ export type AppAction =
   | { type: "setDetails"; edits: DetailsEdits }
   | { type: "setCover"; choice: CoverChoice }
   | { type: "setLayout"; layout: Layout }
+  | { type: "setStress"; value: boolean }
   | { type: "loadProject"; project: ProjectFile }
   | { type: "reset"; browserLanguage: string };
 
@@ -135,6 +144,7 @@ function createSide(language: string): SideData {
     pastedInput: null,
     language,
     languageTouched: false,
+    languageSource: null,
     autoClean: true,
     status: "empty",
     error: null,
@@ -154,6 +164,7 @@ export function createInitialState(browserLanguage: string): AppState {
       layout: "vertical",
       max_alignment_size: DEFAULT_MAX_SIZE,
       chapter_regex: null,
+      stress: false,
     },
     device: "auto",
     speed: null,
@@ -221,6 +232,10 @@ function resetText(side: SideData): SideData {
   };
 }
 
+function forgetLanguageSource(side: SideData): SideData {
+  return side.languageTouched ? side : { ...side, languageSource: null };
+}
+
 function withInput(side: SideData): SideData {
   const restored = side.restoredName !== null;
   return activeInput(side) === null && !restored ? resetText(side) : side;
@@ -230,13 +245,38 @@ function metadataLanguage(book: ExtractedBook): string {
   return normalizeLanguageCode(book.metadata.language);
 }
 
+function applyDetectedLanguage(
+  side: SideData,
+  language: string,
+  sentences: readonly string[],
+): SideData {
+  if (side.status !== "ready" || sentences !== side.history.present.sentences) {
+    return side;
+  }
+  const choice = chooseLanguage({
+    touched: side.languageTouched,
+    current: { language: side.language, source: side.languageSource },
+    metadata: "",
+    detected: language,
+  });
+  if (choice.language === side.language && choice.source === side.languageSource) {
+    return side;
+  }
+  return { ...side, language: choice.language, languageSource: choice.source };
+}
+
 function finishReading(side: SideData, book: ExtractedBook): SideData {
   const input = activeInput(side);
-  const detected = metadataLanguage(book);
-  const useDetected = !side.languageTouched && detected !== "";
+  const choice = chooseLanguage({
+    touched: side.languageTouched,
+    current: { language: side.language, source: side.languageSource },
+    metadata: metadataLanguage(book),
+    detected: "",
+  });
   return {
     ...side,
-    language: useDetected ? detected : side.language,
+    language: choice.language,
+    languageSource: choice.source,
     status: "ready",
     error: null,
     removedSentences: book.removed_sentences,
@@ -315,20 +355,28 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, step: action.step };
     case "setMode":
       return updateSide(state, action.side, (side) =>
-        withInput({ ...side, mode: action.mode }),
+        withInput(
+          action.mode === side.mode
+            ? side
+            : forgetLanguageSource({ ...side, mode: action.mode }),
+        ),
       );
     case "setFile":
       return updateSide(state, action.side, (side) =>
-        withInput({ ...side, fileInput: action.input, error: null }),
+        withInput(
+          forgetLanguageSource({ ...side, fileInput: action.input, error: null }),
+        ),
       );
     case "setPasted":
       return updateSide(state, action.side, (side) =>
-        withInput({
-          ...side,
-          pasted: action.text,
-          pastedInput:
-            action.text.trim() === "" ? null : makePastedInput(action.text),
-        }),
+        withInput(
+          forgetLanguageSource({
+            ...side,
+            pasted: action.text,
+            pastedInput:
+              action.text.trim() === "" ? null : makePastedInput(action.text),
+          }),
+        ),
       );
     case "setLanguage":
       return updateSide(
@@ -338,8 +386,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...side,
           language: action.language,
           languageTouched: true,
+          languageSource: null,
         }),
       );
+    case "languageDetected": {
+      const side = state[action.side];
+      const next = applyDetectedLanguage(side, action.language, action.sentences);
+      return next === side ? state : { ...state, [action.side]: next };
+    }
     case "setAutoClean":
       return updateSide(state, action.side, (side) => ({
         ...side,
@@ -400,6 +454,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         settings: { ...state.settings, layout: action.layout },
+      };
+    case "setStress":
+      return {
+        ...state,
+        settings: { ...state.settings, stress: action.value },
       };
     case "loadProject":
       return loadProject(state, action.project);

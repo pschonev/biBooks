@@ -51,6 +51,7 @@ export interface ProjectSettings {
   layout: Layout;
   max_alignment_size: number;
   chapter_regex: string | null;
+  stress: boolean;
 }
 
 export interface ProjectFile {
