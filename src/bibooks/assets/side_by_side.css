@@ -8,6 +8,14 @@ h1 {
   margin: 1em 0;
 }
 
+.tgt-title {
+  text-align: center;
+  margin: -0.6em 0 1.4em 0;
+  font-size: 0.85em;
+  color: #555;
+  font-style: italic;
+}
+
 .pair {
   margin: 0 0 1.2em 0;
 }

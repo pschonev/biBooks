@@ -7,6 +7,8 @@ import {
   restoreDeleted,
   skipEnd,
   skipStart,
+  titleToChapter,
+  unmarkChapter,
 } from "./cleanup";
 import { createHistory, historyReducer } from "./history";
 import type { ProjectPair, SideState } from "./project";
@@ -160,6 +162,34 @@ describe("alignmentAfter with restores", () => {
     const kept = alignmentAfter(PAIRS, "source", before, skipped) ?? [];
     const undone = alignmentAfter(kept, "source", skipped, before);
     assertValidAlignment(undone ?? [], 5, 4);
+  });
+
+  it("follows a chapter title like a delete and removing its mark like a restore", () => {
+    const titled = titleToChapter(before, [1, 2], "Part");
+    const kept = alignmentAfter(PAIRS, "source", before, titled) ?? [];
+    assertValidAlignment(kept, 3, 4);
+    const unmarked = unmarkChapter(titled, 1);
+    const back = alignmentAfter(kept, "source", titled, unmarked);
+    assertValidAlignment(back ?? [], 5, 4);
+  });
+
+  it("follows undo and redo of a chapter title and of removing its mark", () => {
+    const titled = titleToChapter(before, [1, 2], "Part");
+    let history = historyReducer(createHistory(before), { type: "commit", next: titled });
+    const kept = alignmentAfter(PAIRS, "source", before, titled) ?? [];
+    history = historyReducer(history, { type: "undo" });
+    const undone = alignmentAfter(kept, "source", titled, history.present) ?? [];
+    assertValidAlignment(undone, 5, 4);
+    history = historyReducer(history, { type: "redo" });
+    const redone = alignmentAfter(undone, "source", before, history.present) ?? [];
+    assertValidAlignment(redone, 3, 4);
+
+    const unmarked = unmarkChapter(titled, 1);
+    history = historyReducer(history, { type: "commit", next: unmarked });
+    const restored = alignmentAfter(redone, "source", titled, unmarked) ?? [];
+    history = historyReducer(history, { type: "undo" });
+    const again = alignmentAfter(restored, "source", unmarked, history.present) ?? [];
+    assertValidAlignment(again, 3, 4);
   });
 
   it("still gives up when undoing a merge", () => {

@@ -58,10 +58,16 @@ class MarkChapter(msgspec.Struct, frozen=True, tag="mark_chapter"):
 
 class UnmarkChapter(msgspec.Struct, frozen=True, tag="unmark_chapter"):
     index: int
+    restored: int = 0
 
 
 class RestoreSentences(msgspec.Struct, frozen=True, tag="restore_sentences"):
     indices: list[int]
+
+
+class TitleChapter(msgspec.Struct, frozen=True, tag="title_chapter"):
+    indices: list[int]
+    title: str
 
 
 CleanupStep = (
@@ -75,12 +81,14 @@ CleanupStep = (
     | MarkChapter
     | UnmarkChapter
     | RestoreSentences
+    | TitleChapter
 )
 
 
 class ChapterStartDTO(msgspec.Struct, frozen=True, kw_only=True):
     sentence_index: int
     title: str
+    lines: list[str] = msgspec.field(default_factory=list)
 
 
 class DeletedLineDTO(msgspec.Struct, frozen=True, kw_only=True):
@@ -225,9 +233,15 @@ def project_to_pairs(project: ProjectFile) -> list[AlignedPair]:
 
 
 def source_chapter_starts(project: ProjectFile) -> tuple[ChapterStart, ...]:
-    return tuple(
-        ChapterStart(c.sentence_index, c.title) for c in project.source.chapter_starts
-    )
+    return chapter_starts(project.source)
+
+
+def target_chapter_starts(project: ProjectFile) -> tuple[ChapterStart, ...]:
+    return chapter_starts(project.target)
+
+
+def chapter_starts(side: ProjectSide) -> tuple[ChapterStart, ...]:
+    return tuple(ChapterStart(c.sentence_index, c.title) for c in side.chapter_starts)
 
 
 def decode_cover(media_type: str | None, data_base64: str | None) -> Cover | None:

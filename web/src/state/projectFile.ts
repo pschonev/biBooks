@@ -53,6 +53,7 @@ export function toBookRequest(state: AppState): BookRequest {
     cover_media_type: metadata.cover_media_type,
     cover_base64: metadata.cover_base64,
     chapter_starts: state.source.history.present.chapter_starts,
+    target_chapter_starts: state.target.history.present.chapter_starts,
   };
 }
 

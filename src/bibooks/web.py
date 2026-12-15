@@ -1,6 +1,7 @@
 """Browser-facing API: pure functions over plain data, called from Pyodide."""
 
 from collections.abc import Buffer, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import msgspec
 import numpy as np
 
 from bibooks.aligners.vecalign import MIN_MAX_SIZE, VecalignAligner, vecalign_overlaps
-from bibooks.core import QualityReport, align_texts, split_chapters, summarize
+from bibooks.core import QualityReport, align_by_chapters, split_chapters, summarize
 from bibooks.domain import AlignedPair, BookMeta, Chapter, ChapterStart, Layout
 from bibooks.ebook import (
     alignment_json,
@@ -33,6 +34,7 @@ from bibooks.project import (
     project_to_meta,
     project_to_pairs,
     source_chapter_starts,
+    target_chapter_starts,
 )
 
 PREVIEW_MAX_PAIRS = 40
@@ -61,6 +63,7 @@ class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
     cover_media_type: str | None = None
     cover_base64: str | None = None
     chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
+    target_chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
 
 
 class MetadataDTO(msgspec.Struct, frozen=True):
@@ -180,6 +183,8 @@ def align(
     embeddings: Buffer,
     dim: int,
     max_size: int,
+    source_starts: Sequence[int] = (),
+    target_starts: Sequence[int] = (),
 ) -> list[PairDTO]:
     """Align with float32 embeddings, one row of `dim` values per overlap text."""
     flat = np.frombuffer(embeddings, dtype=np.float32)
@@ -190,9 +195,11 @@ def align(
         )
         raise ValueError(msg)
     vectors = dict(zip(overlap_texts, flat.reshape(-1, dim), strict=True))
-    pairs = align_texts(
+    pairs = align_by_chapters(
         source,
         target,
+        source_starts,
+        target_starts,
         PrecomputedEmbeddings(vectors),
         VecalignAligner(max_size=max_size),
     )
@@ -221,13 +228,16 @@ def request_chapters(
     source_sentences: Sequence[str],
     request: BookRequest,
 ) -> list[Chapter]:
-    starts = [ChapterStart(c.sentence_index, c.title) for c in request.chapter_starts]
     return split_chapters(
         [pair_from_dto(p) for p in pairs],
         source_sentences,
         request.chapter_regex or None,
         request.title,
-        starts,
+        [ChapterStart(c.sentence_index, c.title) for c in request.chapter_starts],
+        [
+            ChapterStart(c.sentence_index, c.title)
+            for c in request.target_chapter_starts
+        ],
     )
 
 
@@ -246,7 +256,7 @@ def preview_html(
         msg = "Cannot preview a book without chapters"
         raise ValueError(msg)
     first = chapters[0]
-    excerpt = Chapter(first.title, first.pairs[:max_pairs])
+    excerpt = replace(first, pairs=first.pairs[:max_pairs])
     return render_preview(
         excerpt, request.source_language, request.target_language, request.layout
     )
@@ -324,6 +334,7 @@ def build_project_epub(project: ProjectFile) -> bytes:
         project.settings.chapter_regex or None,
         project.metadata.title,
         source_chapter_starts(project),
+        target_chapter_starts(project),
     )
     return epub_bytes(
         render_epub(

@@ -14,7 +14,7 @@ from bibooks.config import (
 from bibooks.core import (
     AlignerBackend,
     QualityReport,
-    align_texts,
+    align_by_chapters,
     make_aligner,
     make_embedder,
     split_chapters,
@@ -35,6 +35,7 @@ from bibooks.project import (
     project_to_meta,
     project_to_pairs,
     source_chapter_starts,
+    target_chapter_starts,
 )
 from bibooks.stress import stress_pairs
 
@@ -109,14 +110,25 @@ def log_quality(report: QualityReport) -> None:
 
 
 def align_book(
-    source: Sequence[str],
-    target: Sequence[str],
+    source: ExtractedText,
+    target: ExtractedText,
     aligner: AlignerBackend,
     config: AlignmentConfig,
 ) -> list[AlignedPair]:
-    """Embed and align two sentence lists, then log the alignment quality."""
-    logger.info("Aligning %d source and %d target sentences", len(source), len(target))
-    pairs = align_texts(source, target, make_embedder(config), aligner)
+    """Embed and align two texts chapter by chapter where possible, then log the alignment quality."""
+    logger.info(
+        "Aligning %d source and %d target sentences",
+        len(source.sentences),
+        len(target.sentences),
+    )
+    pairs = align_by_chapters(
+        source.sentences,
+        target.sentences,
+        [c.sentence_index for c in source.chapter_starts],
+        [c.sentence_index for c in target.chapter_starts],
+        make_embedder(config),
+        aligner,
+    )
     log_quality(summarize(pairs))
     return pairs
 
@@ -125,6 +137,7 @@ def render_book(
     pairs: Sequence[AlignedPair],
     source_sentences: Sequence[str],
     chapter_starts: Sequence[ChapterStart],
+    target_starts: Sequence[ChapterStart],
     chapter_regex: str | None,
     meta: BookMeta,
     output: OutputConfig,
@@ -135,7 +148,12 @@ def render_book(
     check_stress(meta.source_language, stress=stress)
     final_pairs = stress_pairs(pairs) if stress else list(pairs)
     chapters = split_chapters(
-        final_pairs, source_sentences, chapter_regex, meta.title, chapter_starts
+        final_pairs,
+        source_sentences,
+        chapter_regex,
+        meta.title,
+        chapter_starts,
+        target_starts,
     )
     files = render_epub(
         chapters,
@@ -165,8 +183,9 @@ def run(config: AppConfig) -> Path:
     source = extract_cleaned(config.source.path, config.source)
     target = extract_cleaned(config.target.path, config.target)
     logger.info(
-        "Found %d source chapter starts, %d source and %d target sentences",
+        "Found %d source and %d target chapter starts, %d source and %d target sentences",
         len(source.chapter_starts),
+        len(target.chapter_starts),
         len(source.sentences),
         len(target.sentences),
     )
@@ -176,11 +195,12 @@ def run(config: AppConfig) -> Path:
         source,
         (config.source.language, config.target.language),
     )
-    pairs = align_book(source.sentences, target.sentences, aligner, config.alignment)
+    pairs = align_book(source, target, aligner, config.alignment)
     return render_book(
         pairs,
         source.sentences,
         source.chapter_starts,
+        target.chapter_starts,
         config.book.chapter_regex,
         meta,
         config.output,
@@ -202,6 +222,7 @@ def run_project(
         project_to_pairs(project),
         project.source.sentences,
         source_chapter_starts(project),
+        target_chapter_starts(project),
         project.settings.chapter_regex,
         project_to_meta(project),
         OutputConfig(

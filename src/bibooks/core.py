@@ -1,8 +1,10 @@
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from itertools import pairwise
 from math import ceil
+from operator import attrgetter
 from statistics import median
 
 import numpy as np
@@ -12,6 +14,7 @@ from bibooks.config import AlignmentConfig
 from bibooks.domain import AlignedPair, Chapter, ChapterStart
 
 EmbeddingMatrix = npt.NDArray[np.float32]
+type Heading = tuple[str, str | None]
 SENTENCE_SEPARATOR = " "
 UNMATCHED_WARN_SHARE = 0.15
 UNMATCHED_RUN_WARN = 25
@@ -64,6 +67,64 @@ def align_texts(
     ]
 
 
+def segments(starts: Sequence[int], count: int) -> list[range]:
+    """Index ranges before the first start and from each start to the next."""
+    edges = [0, *sorted(starts), count]
+    return [range(a, b) for a, b in pairwise(edges)]
+
+
+def align_segment(
+    source: Sequence[str],
+    target: Sequence[str],
+    source_range: range,
+    target_range: range,
+    embedder: EmbeddingBackend,
+    aligner: AlignerBackend,
+) -> list[AlignedPair]:
+    """Align one chapter's sentences; indices stay global, a one-sided chapter is all unmatched."""
+    if not source_range:
+        return [AlignedPair((), (i,), "", target[i], 0.0) for i in target_range]
+    if not target_range:
+        return [AlignedPair((i,), (), source[i], "", 0.0) for i in source_range]
+    pairs = align_texts(
+        source[source_range.start : source_range.stop],
+        target[target_range.start : target_range.stop],
+        embedder,
+        aligner,
+    )
+    return [
+        replace(
+            p,
+            source_indices=tuple(i + source_range.start for i in p.source_indices),
+            target_indices=tuple(i + target_range.start for i in p.target_indices),
+        )
+        for p in pairs
+    ]
+
+
+def align_by_chapters(
+    source: Sequence[str],
+    target: Sequence[str],
+    source_starts: Sequence[int],
+    target_starts: Sequence[int],
+    embedder: EmbeddingBackend,
+    aligner: AlignerBackend,
+) -> list[AlignedPair]:
+    """Align chapter by chapter when both sides have as many chapter starts, else the whole text at once."""
+    if not source_starts or len(source_starts) != len(target_starts):
+        return align_texts(source, target, embedder, aligner)
+    pairs: list[AlignedPair] = []
+    for source_range, target_range in zip(
+        segments(source_starts, len(source)),
+        segments(target_starts, len(target)),
+        strict=True,
+    ):
+        pairs.extend(
+            align_segment(source, target, source_range, target_range, embedder, aligner)
+        )
+    return pairs
+
+
 def first_heading(
     pair: AlignedPair, source_sentences: Sequence[str], heading: re.Pattern[str]
 ) -> str | None:
@@ -74,25 +135,54 @@ def first_heading(
     return None
 
 
+def heading_at(
+    indices: Sequence[int],
+    titles: Mapping[int, str],
+    translations: Mapping[int, str],
+) -> Heading | None:
+    for i in indices:
+        if i in titles:
+            return titles[i], translations.get(i)
+    return None
+
+
+def translated_titles(
+    source_starts: Sequence[ChapterStart], target_starts: Sequence[ChapterStart]
+) -> dict[int, str]:
+    """Title of the n-th target start for the n-th source start, only when both sides have as many."""
+    if len(source_starts) != len(target_starts):
+        return {}
+    by_index = attrgetter("sentence_index")
+    return {
+        s.sentence_index: t.title
+        for s, t in zip(
+            sorted(source_starts, key=by_index),
+            sorted(target_starts, key=by_index),
+            strict=True,
+        )
+    }
+
+
 def group_chapters(
     pairs: Sequence[AlignedPair],
-    title_of: Callable[[AlignedPair], str | None],
+    heading_of: Callable[[AlignedPair], Heading | None],
     default_title: str,
 ) -> list[Chapter]:
-    """Start a new chapter at each pair that has a title; earlier pairs form a default-titled chapter."""
+    """Start a new chapter at each pair that has a heading; earlier pairs form a default-titled chapter."""
     chapters: list[Chapter] = []
     title = default_title
+    translated: str | None = None
     current: list[AlignedPair] = []
     for pair in pairs:
-        found = title_of(pair)
+        found = heading_of(pair)
         if found is not None:
             if current:
-                chapters.append(Chapter(title, tuple(current)))
-            title = found
+                chapters.append(Chapter(title, tuple(current), translated))
+            title, translated = found
             current = []
         current.append(pair)
     if current:
-        chapters.append(Chapter(title, tuple(current)))
+        chapters.append(Chapter(title, tuple(current), translated))
     return chapters
 
 
@@ -102,21 +192,33 @@ def split_chapters(
     chapter_regex: str | None,
     default_title: str,
     chapter_starts: Sequence[ChapterStart] = (),
+    target_starts: Sequence[ChapterStart] = (),
 ) -> list[Chapter]:
-    """Split by regex if given, else at the extracted chapter starts, else keep one chapter."""
+    """Split by regex if given, else at the source chapter starts, else at the target ones, else keep one chapter."""
     if chapter_regex is not None:
         heading = re.compile(chapter_regex)
+
+        def regex_heading(pair: AlignedPair) -> Heading | None:
+            found = first_heading(pair, source_sentences, heading)
+            return None if found is None else (found, None)
+
+        return group_chapters(pairs, regex_heading, default_title)
+    source_titles = {start.sentence_index: start.title for start in chapter_starts}
+    if source_titles:
+        translations = translated_titles(chapter_starts, target_starts)
         return group_chapters(
-            pairs, lambda p: first_heading(p, source_sentences, heading), default_title
+            pairs,
+            lambda p: heading_at(p.source_indices, source_titles, translations),
+            default_title,
         )
-    titles = {start.sentence_index: start.title for start in chapter_starts}
-    if not titles:
-        return [Chapter(default_title, tuple(pairs))] if pairs else []
-    return group_chapters(
-        pairs,
-        lambda p: next((titles[i] for i in p.source_indices if i in titles), None),
-        default_title,
-    )
+    target_titles = {start.sentence_index: start.title for start in target_starts}
+    if target_titles:
+        return group_chapters(
+            pairs,
+            lambda p: heading_at(p.target_indices, target_titles, {}),
+            default_title,
+        )
+    return [Chapter(default_title, tuple(pairs))] if pairs else []
 
 
 @dataclass(frozen=True, slots=True)

@@ -224,6 +224,8 @@ function alignVectors(request: Extract<PyRequest, { method: "alignVectors" }>): 
     request.vectors,
     request.dim,
     request.maxSize,
+    JSON.stringify(request.sourceStarts),
+    JSON.stringify(request.targetStarts),
   );
 }
 

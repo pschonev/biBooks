@@ -137,6 +137,38 @@ def test_preview_html_shows_at_most_max_pairs_of_the_first_chapter() -> None:
     assert "Source 10." not in first_chapter
 
 
+def test_preview_html_shows_the_translated_title_from_target_chapters() -> None:
+    pairs = numbered_pairs(20)
+    request = preview_request(
+        chapter_starts=[{"sentence_index": 0, "title": "First"}],
+        target_chapter_starts=[{"sentence_index": 0, "title": "Erstes"}],
+    )
+    html = web.preview_html(pairs, [p.source_text for p in pairs], request)
+    assert "<h1>First</h1>" in html
+    assert 'lang="de">Erstes</p>' in html
+
+
+def test_align_matches_chapter_by_chapter_with_starts(
+    make_embedder: EmbedderFactory,
+) -> None:
+    source = [f"source sentence number c{i}." for i in range(SENTENCE_COUNT)]
+    target = [f"target sentence number c{i}." for i in range(SENTENCE_COUNT)]
+    texts = web.overlaps(source, target, MAX_SIZE)
+    matrix = make_embedder(source, target).embed(texts)
+    pairs = web.align(
+        source,
+        target,
+        texts,
+        matrix.tobytes(),
+        matrix.shape[1],
+        MAX_SIZE,
+        [0, 15],
+        [0, 15],
+    )
+    assert [p.source_indices for p in pairs] == [[i] for i in range(SENTENCE_COUNT)]
+    assert [p.target_indices for p in pairs] == [[i] for i in range(SENTENCE_COUNT)]
+
+
 def test_preview_html_uses_stress_display_and_honours_join_short() -> None:
     pairs = [
         web.PairDTO(
