@@ -1,8 +1,9 @@
+import { TriangleAlert } from "lucide-react";
 import { type Dispatch, useState } from "react";
 import type { AppAction, AppState, SideKey } from "../state/app";
 import { useMediaQuery, WIDE_QUERY } from "../useMediaQuery";
 import { SideEditor } from "./SideEditor";
-import { FOCUS } from "./ui";
+import { CARD, FOCUS } from "./ui";
 
 interface CleanupStepProps {
   state: AppState;
@@ -28,6 +29,10 @@ export function CleanupStep({ state, dispatch }: CleanupStepProps) {
   const [lastSide, setLastSide] = useState<SideKey>("source");
   const matched = state.alignment !== null;
   const activeSide = wide ? lastSide : tab;
+  const sourceChapters = state.source.history.present.chapter_starts.length;
+  const targetChapters = state.target.history.present.chapter_starts.length;
+  const mismatch =
+    sourceChapters !== targetChapters && sourceChapters + targetChapters > 0;
   return (
     <div className="space-y-4">
       <div>
@@ -37,6 +42,18 @@ export function CleanupStep({ state, dispatch }: CleanupStepProps) {
           notes or publisher text. You can skip this step if the texts look fine.
         </p>
       </div>
+      {mismatch && (
+        <p role="status" className={`${CARD} flex gap-3 text-sm`}>
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden="true" />
+          <span>
+            Book: {sourceChapters.toLocaleString()}{" "}
+            {sourceChapters === 1 ? "chapter" : "chapters"}, translation:{" "}
+            {targetChapters.toLocaleString()}. Mark the same chapters on both
+            sides so they are matched chapter by chapter and get translated
+            titles.
+          </span>
+        </p>
+      )}
       {wide ? (
         <div className="grid grid-cols-2 gap-4">
           {KEYS.map((key) => (

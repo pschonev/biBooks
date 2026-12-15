@@ -100,7 +100,7 @@ export function CleanupToolbar({ editor }: { editor: CleanupEditor }) {
       />
       <ToolButton
         label="Remove chapter mark"
-        title="The selected line no longer starts a chapter"
+        title="The selected line no longer starts a chapter; lines used as its title come back"
         icon={<BookmarkMinus className={ICON} aria-hidden="true" />}
         disabled={!can.unmark}
         onClick={editor.unmark}

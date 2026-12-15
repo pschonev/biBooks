@@ -43,20 +43,24 @@ function remapToKept(
   starts: readonly ChapterStart[],
   kept: readonly number[],
 ): ChapterStart[] {
-  const titles = new Map<number, string>();
+  const moved = new Map<number, ChapterStart>();
   for (const start of sortedStarts(starts)) {
     const index = lowerBound(kept, start.sentence_index);
-    if (index < kept.length) titles.set(index, start.title);
+    if (index < kept.length) moved.set(index, start);
   }
-  return [...titles]
+  return [...moved]
     .sort(([a], [b]) => a - b)
-    .map(([sentence_index, title]) => ({ sentence_index, title }));
+    .map(([sentence_index, start]) => ({ ...start, sentence_index }));
+}
+
+function shiftedDeleted(line: DeletedLine, doomed: readonly number[]): DeletedLine {
+  return { ...line, position: line.position - lowerBound(doomed, line.position) };
 }
 
 function deletedAfter(side: SideState, doomed: readonly number[]): DeletedLine[] {
   const earlier = side.deleted.map((line) => ({
     order: line.position - 0.5,
-    line: { ...line, position: line.position - lowerBound(doomed, line.position) },
+    line: shiftedDeleted(line, doomed),
   }));
   const fresh = doomed.map((index) => ({
     order: index,
@@ -262,7 +266,12 @@ export function markChapter(
   return withStep(
     side,
     { type: "mark_chapter", index, title: name },
-    { chapter_starts: sortedStarts([...others, { sentence_index: index, title: name }]) },
+    {
+      chapter_starts: sortedStarts([
+        ...others,
+        { ...existing, sentence_index: index, title: name },
+      ]),
+    },
   );
 }
 
@@ -280,16 +289,54 @@ export function titleToChapter(
   if (doomed[doomed.length - 1] + 1 >= side.sentences.length) {
     throw new RangeError("There is no line after the title to start the chapter");
   }
-  const name = title.trim() || doomed.map((i) => side.sentences[i]).join(" ");
-  return markChapter(deleteSentences(side, doomed), doomed[0], name);
+  const lines = doomed.map((i) => side.sentences[i]);
+  const name = title.trim() || lines.join(" ");
+  const drop = new Set(doomed);
+  const kept = side.sentences.flatMap((_, i) => (drop.has(i) ? [] : [i]));
+  const others = remapToKept(side.chapter_starts, kept).filter(
+    (s) => s.sentence_index !== doomed[0],
+  );
+  return withStep(
+    side,
+    { type: "title_chapter", indices: doomed, title: name },
+    {
+      sentences: kept.map((i) => side.sentences[i]),
+      chapter_starts: sortedStarts([
+        ...others,
+        { sentence_index: doomed[0], title: name, lines },
+      ]),
+      deleted: side.deleted.map((line) => shiftedDeleted(line, doomed)),
+    },
+  );
 }
 
 export function unmarkChapter(side: SideState, index: number): SideState {
   assertIndex(side, index);
-  if (!side.chapter_starts.some((s) => s.sentence_index === index)) return side;
+  const start = side.chapter_starts.find((s) => s.sentence_index === index);
+  if (start === undefined) return side;
+  const lines = start.lines ?? [];
+  if (lines.length === 0) {
+    return withStep(
+      side,
+      { type: "unmark_chapter", index },
+      { chapter_starts: side.chapter_starts.filter((s) => s !== start) },
+    );
+  }
   return withStep(
     side,
-    { type: "unmark_chapter", index },
-    { chapter_starts: side.chapter_starts.filter((s) => s.sentence_index !== index) },
+    { type: "unmark_chapter", index, restored: lines.length },
+    {
+      sentences: side.sentences.toSpliced(index, 0, ...lines),
+      chapter_starts: side.chapter_starts
+        .filter((s) => s !== start)
+        .map((s) =>
+          s.sentence_index > index
+            ? { ...s, sentence_index: s.sentence_index + lines.length }
+            : s,
+        ),
+      deleted: side.deleted.map((line) =>
+        line.position > index ? { ...line, position: line.position + lines.length } : line,
+      ),
+    },
   );
 }

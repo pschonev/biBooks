@@ -82,6 +82,21 @@ def test_navigation_lists_every_chapter() -> None:
     assert files["OEBPS/toc.ncx"].count(b"<navPoint") == 2
 
 
+def test_translated_title_follows_the_heading_in_the_target_language() -> None:
+    chapters = [Chapter("One", PAIRS, "Eins & Co"), Chapter("Two", PAIRS[:1])]
+    files = render_epub(chapters, META, "vertical", MODIFIED)
+    first = ET.fromstring(files["OEBPS/chapter_001.xhtml"])  # noqa: S314
+    (title,) = [
+        p for p in first.iter(f"{XHTML_NS}p") if p.attrib.get("class") == "tgt-title"
+    ]
+    assert title.text == "Eins & Co"
+    assert title.attrib["lang"] == "de"
+    assert title.attrib["{http://www.w3.org/XML/1998/namespace}lang"] == "de"
+    assert b"tgt-title" not in files["OEBPS/chapter_002.xhtml"]
+    nav = files["OEBPS/nav.xhtml"].decode()
+    assert "Eins" not in nav
+
+
 def test_layout_selects_css() -> None:
     vertical = build("vertical")["OEBPS/style.css"]
     side_by_side = build("side-by-side")["OEBPS/style.css"]

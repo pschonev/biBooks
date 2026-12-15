@@ -21,6 +21,8 @@ from bibooks.project import (
     RestoreSentences,
     SkipStart,
     SplitSentence,
+    TitleChapter,
+    UnmarkChapter,
     dump_project,
     load_project,
     project_to_pairs,
@@ -124,6 +126,62 @@ def test_deleted_lines_and_restore_steps_round_trip_and_default_to_empty() -> No
     assert decoded["source"]["deleted"][1] == {"position": 3, "text": "Four."}
     del decoded["source"]["deleted"]
     assert load_project(msgspec.json.encode(decoded)).source.deleted == []
+
+
+def test_title_chapter_step_and_start_lines_round_trip_and_default_to_empty() -> None:
+    project = make_project()
+    side = msgspec.structs.replace(
+        project.source,
+        cleanup=[TitleChapter([0, 1], "Part One"), UnmarkChapter(2, 2)],
+        chapter_starts=[
+            ChapterStartDTO(sentence_index=0, title="Part One", lines=["I", "Bela"])
+        ],
+    )
+    edited = msgspec.structs.replace(project, source=side)
+    data = dump_project(edited)
+    assert load_project(data) == edited
+    decoded = msgspec.json.decode(data)
+    assert decoded["source"]["cleanup"][0] == {
+        "type": "title_chapter",
+        "indices": [0, 1],
+        "title": "Part One",
+    }
+    assert decoded["source"]["cleanup"][1]["restored"] == 2
+    del decoded["source"]["chapter_starts"][0]["lines"]
+    older = load_project(msgspec.json.encode(decoded))
+    assert older.source.chapter_starts[0].lines == []
+
+
+def test_unmark_chapter_without_restored_lines_decodes_from_older_files() -> None:
+    data = b'{"language": "en", "sentences": [], "cleanup": [{"type": "unmark_chapter", "index": 3}]}'
+    side = msgspec.json.decode(data, type=ProjectSide)
+    assert side.cleanup == [UnmarkChapter(3)]
+
+
+def test_build_project_cli_translates_chapter_titles_from_target_starts(
+    tmp_path: Path,
+) -> None:
+    project = make_project()
+    target = msgspec.structs.replace(
+        project.target,
+        chapter_starts=[
+            ChapterStartDTO(sentence_index=0, title="Eins"),
+            ChapterStartDTO(sentence_index=1, title="Zwei"),
+        ],
+    )
+    project_path = tmp_path / "book.bibooks.json"
+    project_path.write_bytes(
+        dump_project(msgspec.structs.replace(project, target=target))
+    )
+    output = tmp_path / "book.epub"
+    CommandRunner(Bibooks, color=False).invoke(
+        "build-project", str(project_path), "-o", str(output)
+    )
+    with zipfile.ZipFile(output) as archive:
+        first = archive.read("OEBPS/chapter_001.xhtml").decode()
+        second = archive.read("OEBPS/chapter_002.xhtml").decode()
+    assert ">Eins</p>" in first
+    assert ">Zwei</p>" in second
 
 
 @pytest.mark.parametrize("position", [-1, 4])

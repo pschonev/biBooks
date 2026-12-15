@@ -8,6 +8,7 @@ import {
   type AppAction,
   type AppState,
   autoDevice,
+  chapterIndices,
   sideSentences,
 } from "./state/app";
 import type { Job } from "./state/engineView";
@@ -166,6 +167,8 @@ export function useJobs(
         method: "align",
         source: sideSentences(state.source),
         target: sideSentences(state.target),
+        sourceStarts: chapterIndices(state.source),
+        targetStarts: chapterIndices(state.target),
         maxSize: state.settings.max_alignment_size,
         device,
         autoDevice: preferred,

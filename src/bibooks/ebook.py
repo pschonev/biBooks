@@ -3,7 +3,7 @@ import json
 import uuid
 import zipfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
@@ -52,6 +52,7 @@ class ChapterView:
     number: int
     file: str
     title: str
+    translated_title: str | None
     rows: tuple[tuple[str, str], ...]
 
 
@@ -113,7 +114,7 @@ def join_short_pairs(pairs: Sequence[AlignedPair]) -> tuple[AlignedPair, ...]:
 
 def join_short_chapters(chapters: Sequence[Chapter]) -> list[Chapter]:
     """Join short pairs within each chapter, never across chapter boundaries."""
-    return [Chapter(c.title, join_short_pairs(c.pairs)) for c in chapters]
+    return [replace(c, pairs=join_short_pairs(c.pairs)) for c in chapters]
 
 
 def layout_css(layout: Layout) -> str:
@@ -138,6 +139,7 @@ def chapter_views(chapters: Sequence[Chapter]) -> list[ChapterView]:
             number=n,
             file=f"chapter_{n:03d}.xhtml",
             title=chapter.title,
+            translated_title=chapter.translated_title,
             rows=tuple((display_text(p), p.target_text) for p in chapter.pairs),
         )
         for n, chapter in enumerate(chapters, start=1)

@@ -13,10 +13,12 @@ import {
   markChapter,
   mergeSentences,
   restoreDeleted,
+  titleToChapter,
+  unmarkChapter,
 } from "./cleanup";
 import { checkCoverFile, coverMediaType } from "./details";
 import { BAD_PROJECT_MESSAGE, friendlyError } from "./errors";
-import { toProjectFile } from "./projectFile";
+import { toBookRequest, toProjectFile } from "./projectFile";
 import { restoreProject } from "./restore";
 
 const BOOK: ExtractedBook = {
@@ -239,6 +241,49 @@ describe("project file", () => {
     const { deleted: _deleted, ...older } = file.source;
     const legacy = restoreProject({ ...file, source: older as typeof file.source });
     expect(legacy.source.history.present.deleted).toEqual([]);
+  });
+
+  it("round-trips chapter title lines and loads older files without them", () => {
+    let state = aligned();
+    const titled = titleToChapter(state.source.history.present, [0, 1], "Part One");
+    state = appReducer(state, { type: "edit", side: "source", action: { type: "commit", next: titled } });
+    expect(state.alignment).not.toBeNull();
+    const file = toProjectFile(state);
+    expect(file.source.deleted).toEqual([]);
+    expect(file.source.cleanup).toEqual([
+      { type: "title_chapter", indices: [0, 1], title: "Part One" },
+    ]);
+    expect(file.source.chapter_starts).toEqual([
+      { sentence_index: 0, title: "Part One", lines: ["One.", "Two."] },
+    ]);
+
+    const restored = appReducer(createInitialState("en"), {
+      type: "loadProject",
+      project: structuredClone(file),
+    });
+    expect(toProjectFile(restored)).toEqual(file);
+
+    const legacy = restoreProject({
+      ...file,
+      source: {
+        ...file.source,
+        chapter_starts: [{ sentence_index: 0, title: "Part One" }],
+      },
+    });
+    const start = legacy.source.history.present.chapter_starts[0];
+    expect(start.lines).toBeUndefined();
+    const unmarked = unmarkChapter(legacy.source.history.present, 0);
+    expect(unmarked.sentences).toEqual(legacy.source.history.present.sentences);
+  });
+
+  it("sends the chapter starts of both sides with the book request", () => {
+    let state = aligned();
+    const marked = markChapter(state.target.history.present, 1, "Zwei");
+    state = appReducer(state, { type: "edit", side: "target", action: { type: "commit", next: marked } });
+    const request = toBookRequest(state);
+    expect(request.chapter_starts).toEqual(state.source.history.present.chapter_starts);
+    expect(request.target_chapter_starts).toEqual(state.target.history.present.chapter_starts);
+    expect(request.target_chapter_starts).toContainEqual({ sentence_index: 1, title: "Zwei" });
   });
 
   it("keeps the alignment when deleted lines are restored", () => {

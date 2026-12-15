@@ -221,7 +221,7 @@ export class EngineClient {
   private async align(params: AlignParams): Promise<AlignOutput> {
     const epoch = this.epoch;
     this.emit(makeProgress("prepare", "Preparing the sentences", 0));
-    const { source, target, maxSize } = params;
+    const { source, target, maxSize, sourceStarts, targetStarts } = params;
     const texts = await this.py.call({
       method: "overlaps",
       source,
@@ -243,6 +243,8 @@ export class EngineClient {
         vectors,
         dim,
         maxSize,
+        sourceStarts,
+        targetStarts,
       },
       [vectors.buffer],
     );

@@ -10,6 +10,7 @@ const KEEPS_ALIGNMENT: ReadonlySet<CleanupStep["type"]> = new Set<CleanupStep["t
   "edit_sentence",
   "mark_chapter",
   "unmark_chapter",
+  "title_chapter",
 ]);
 
 function newSteps(before: SideState, after: SideState): CleanupStep[] | null {
@@ -22,12 +23,15 @@ function newSteps(before: SideState, after: SideState): CleanupStep[] | null {
 function countAfter(step: CleanupStep, count: number): number {
   switch (step.type) {
     case "delete_sentences":
+    case "title_chapter":
       return count - step.indices.length;
     case "skip_start":
     case "skip_end":
       return Math.max(count - step.n, 0);
     case "restore_sentences":
       return count + step.indices.length;
+    case "unmark_chapter":
+      return count + (step.restored ?? 0);
     default:
       return count;
   }
@@ -36,6 +40,7 @@ function countAfter(step: CleanupStep, count: number): number {
 function invert(step: CleanupStep, count: number): CleanupStep | null {
   switch (step.type) {
     case "delete_sentences":
+    case "title_chapter":
       return { type: "restore_sentences", indices: step.indices };
     case "skip_start":
       return { type: "restore_sentences", indices: range(0, Math.min(step.n, count)) };
@@ -46,9 +51,12 @@ function invert(step: CleanupStep, count: number): CleanupStep | null {
       };
     case "restore_sentences":
       return { type: "delete_sentences", indices: step.indices };
+    case "unmark_chapter":
+      return step.restored
+        ? { type: "delete_sentences", indices: range(step.index, step.index + step.restored) }
+        : step;
     case "edit_sentence":
     case "mark_chapter":
-    case "unmark_chapter":
       return step;
     default:
       return null;
@@ -185,7 +193,15 @@ function applyStep(mapped: Mapped, side: PairSide, step: CleanupStep): Mapped {
   });
   switch (step.type) {
     case "delete_sentences":
+    case "title_chapter":
       return remove(step.indices);
+    case "unmark_chapter": {
+      const restored = step.restored ?? 0;
+      return {
+        pairs: insertSentences(pairs, side, range(step.index, step.index + restored)),
+        count: count + restored,
+      };
+    }
     case "skip_start":
       return remove(range(0, Math.min(step.n, count)));
     case "skip_end":

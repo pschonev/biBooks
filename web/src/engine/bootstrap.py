@@ -50,7 +50,20 @@ def overlaps(source_json, target_json, max_size):
     return _text(texts)
 
 
-def align(source_json, target_json, overlaps_json, embeddings, dim, max_size):
+def _ints(raw):
+    return msgspec.json.decode(raw, type=list[int])
+
+
+def align(
+    source_json,
+    target_json,
+    overlaps_json,
+    embeddings,
+    dim,
+    max_size,
+    source_starts_json,
+    target_starts_json,
+):
     pairs = web.align(
         _strings(source_json),
         _strings(target_json),
@@ -58,6 +71,8 @@ def align(source_json, target_json, overlaps_json, embeddings, dim, max_size):
         _buffer(embeddings),
         int(dim),
         int(max_size),
+        _ints(source_starts_json),
+        _ints(target_starts_json),
     )
     return _text(pairs)
 

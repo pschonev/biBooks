@@ -26,6 +26,7 @@ export interface BookRequest {
   cover_media_type: string | null;
   cover_base64: string | null;
   chapter_starts: ChapterStart[];
+  target_chapter_starts: ChapterStart[];
 }
 
 export interface BookMetadata {
@@ -140,6 +141,8 @@ export interface OverlapEstimate {
 export interface AlignParams {
   source: string[];
   target: string[];
+  sourceStarts: number[];
+  targetStarts: number[];
   maxSize: number;
   device: Device;
   autoDevice: EmbeddingDevice;
@@ -184,6 +187,8 @@ export type PyRequest =
       vectors: Float32Array;
       dim: number;
       maxSize: number;
+      sourceStarts: number[];
+      targetStarts: number[];
     }
   | {
       method: "buildEpub";

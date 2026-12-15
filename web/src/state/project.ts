@@ -9,12 +9,14 @@ export type CleanupStep =
   | { type: "merge_sentences"; index: number }
   | { type: "split_sentence"; index: number; at: number }
   | { type: "mark_chapter"; index: number; title: string }
-  | { type: "unmark_chapter"; index: number }
-  | { type: "restore_sentences"; indices: number[] };
+  | { type: "unmark_chapter"; index: number; restored?: number }
+  | { type: "restore_sentences"; indices: number[] }
+  | { type: "title_chapter"; indices: number[]; title: string };
 
 export interface ChapterStart {
   sentence_index: number;
   title: string;
+  lines?: string[];
 }
 
 export interface DeletedLine {

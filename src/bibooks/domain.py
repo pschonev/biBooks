@@ -18,6 +18,7 @@ class AlignedPair:
 class Chapter:
     title: str
     pairs: tuple[AlignedPair, ...]
+    translated_title: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

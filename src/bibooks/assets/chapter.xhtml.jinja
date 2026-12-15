@@ -16,6 +16,9 @@
 </head>
 <body>
   <h1>{{ chapter.title }}</h1>
+{% if chapter.translated_title %}
+  <p class="tgt-title" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ chapter.translated_title }}</p>
+{% endif %}
 {% for source, target in chapter.rows %}
   <div class="pair">
 {% if source %}

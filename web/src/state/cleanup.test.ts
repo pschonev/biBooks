@@ -196,13 +196,17 @@ describe("deleted lines", () => {
     ]);
   });
 
-  it("keeps deleted lines of a chapter title", () => {
+  it("does not list the lines of a chapter title as deleted", () => {
     const next = titleToChapter(BOOK, [1, 2, 3], "");
-    expect(lines(next)).toEqual([
-      [1, "s1"],
-      [1, "s2"],
-      [1, "s3"],
-    ]);
+    expect(next.deleted).toEqual([]);
+  });
+
+  it("moves earlier deleted lines when a chapter title is removed before them", () => {
+    const cleaned = deleteSentences(BOOK, [6]);
+    const next = titleToChapter(cleaned, [1, 2], "");
+    expect(lines(next)).toEqual([[4, "s6"]]);
+    const before = titleToChapter(deleteSentences(BOOK, [0]), [2, 3], "");
+    expect(lines(before)).toEqual([[0, "s0"]]);
   });
 
   it("returns the same state for no choice and rejects unknown lines", () => {
@@ -340,10 +344,47 @@ describe("titleToChapter", () => {
       [2, "C"],
       [4, "Y"],
     ]);
-    expect(next.cleanup.map((step) => step.type)).toEqual([
-      "delete_sentences",
-      "mark_chapter",
+    expect(next.chapter_starts[1].lines).toEqual(["s1", "s2", "s3"]);
+    expect(next.cleanup).toEqual([
+      { type: "title_chapter", indices: [1, 2, 3], title: "s1 s2 s3" },
     ]);
+    expect(next.deleted).toEqual([]);
+  });
+
+  it("puts the title lines back before the chapter's first line when the mark is removed", () => {
+    const titled = titleToChapter(BOOK, [1, 2, 3], "Part");
+    const back = unmarkChapter(titled, 1);
+    expect(back.sentences).toEqual(BOOK.sentences);
+    expect(starts(back)).toEqual([
+      [0, "Z"],
+      [5, "C"],
+      [7, "Y"],
+    ]);
+    expect(back.cleanup[back.cleanup.length - 1]).toEqual({
+      type: "unmark_chapter",
+      index: 1,
+      restored: 3,
+    });
+  });
+
+  it("keeps deleted lines in place around the reinserted title lines", () => {
+    const titled = titleToChapter(deleteSentences(BOOK, [0, 7]), [1, 2], "Part");
+    expect(titled.deleted.map((d) => [d.position, d.text])).toEqual([
+      [0, "s0"],
+      [4, "s7"],
+    ]);
+    const back = unmarkChapter(titled, 1);
+    expect(back.sentences).toEqual(["s1", "s2", "s3", "s4", "s5", "s6"]);
+    expect(back.deleted.map((d) => [d.position, d.text])).toEqual([
+      [0, "s0"],
+      [6, "s7"],
+    ]);
+  });
+
+  it("keeps the title lines when a chapter is renamed and removes plain marks without touching the text", () => {
+    const marked = markChapter(titleToChapter(BOOK, [1], "Part"), 1, "Renamed");
+    expect(marked.chapter_starts.find((s) => s.sentence_index === 1)?.lines).toEqual(["s1"]);
+    expect(unmarkChapter(side(3, [[1, "x"]]), 1).sentences).toEqual(["s0", "s1", "s2"]);
   });
 
   it("uses an edited title and replaces a start that was already on the next line", () => {

@@ -11,6 +11,7 @@ from bibooks.core import (
     AlignerBackend,
     Alignment,
     EmbeddingBackend,
+    align_by_chapters,
     align_texts,
     make_aligner,
     split_chapters,
@@ -176,6 +177,109 @@ def test_split_chapters_first_chapter_start_after_first_pair_keeps_default() -> 
         one_to_one_pairs(sentences), sentences, None, "Book", [ChapterStart(1, "B")]
     )
     assert [c.title for c in chapters] == ["Book", "B"]
+
+
+def test_split_chapters_uses_target_starts_when_source_has_none() -> None:
+    sentences = ["a", "b", "c"]
+    chapters = split_chapters(
+        one_to_one_pairs(sentences),
+        sentences,
+        None,
+        "Book",
+        (),
+        [ChapterStart(1, "Zweites")],
+    )
+    assert [c.title for c in chapters] == ["Book", "Zweites"]
+    assert [c.translated_title for c in chapters] == [None, None]
+    assert [len(c.pairs) for c in chapters] == [1, 2]
+
+
+def test_split_chapters_pairs_titles_when_both_sides_have_as_many_starts() -> None:
+    sentences = ["a", "b", "c", "d"]
+    chapters = split_chapters(
+        one_to_one_pairs(sentences),
+        sentences,
+        None,
+        "Book",
+        [ChapterStart(0, "One"), ChapterStart(2, "Two")],
+        [ChapterStart(2, "Zwei"), ChapterStart(0, "Eins")],
+    )
+    assert [(c.title, c.translated_title) for c in chapters] == [
+        ("One", "Eins"),
+        ("Two", "Zwei"),
+    ]
+
+
+def test_split_chapters_has_no_translated_title_when_start_counts_differ() -> None:
+    sentences = ["a", "b", "c", "d"]
+    chapters = split_chapters(
+        one_to_one_pairs(sentences),
+        sentences,
+        None,
+        "Book",
+        [ChapterStart(0, "One"), ChapterStart(2, "Two")],
+        [ChapterStart(0, "Eins")],
+    )
+    assert [c.title for c in chapters] == ["One", "Two"]
+    assert [c.translated_title for c in chapters] == [None, None]
+
+
+def chapter_corpus() -> tuple[list[str], list[str]]:
+    return numbered("source", 24), numbered("target", 24)
+
+
+def test_align_by_chapters_keeps_every_pair_inside_its_chapter(
+    make_embedder: EmbedderFactory,
+) -> None:
+    source, target = chapter_corpus()
+    starts = [0, 8, 16]
+    pairs = align_by_chapters(
+        source,
+        target,
+        starts,
+        starts,
+        make_embedder(source, target),
+        VecalignAligner(max_size=4),
+    )
+    assert [p.source_indices for p in pairs] == [(i,) for i in range(24)]
+    assert [p.target_indices for p in pairs] == [(i,) for i in range(24)]
+    assert pairs[9].source_text == source[9]
+    assert pairs[9].target_text == target[9]
+
+
+def test_align_by_chapters_leaves_a_one_sided_segment_unmatched(
+    make_embedder: EmbedderFactory,
+) -> None:
+    source = [f"source sentence number c{i}" for i in range(3, 24)]
+    target = numbered("target", 24)
+    pairs = align_by_chapters(
+        source,
+        target,
+        [0, 12],
+        [3, 15],
+        make_embedder(source, target),
+        VecalignAligner(max_size=4),
+    )
+    leading = pairs[:3]
+    assert [(p.source_indices, p.target_indices) for p in leading] == [
+        ((), (0,)),
+        ((), (1,)),
+        ((), (2,)),
+    ]
+    assert all(p.score == 0.0 for p in leading)
+    assert [p.source_indices for p in pairs[3:]] == [(i,) for i in range(21)]
+    assert [p.target_indices for p in pairs[3:]] == [(i,) for i in range(3, 24)]
+
+
+def test_align_by_chapters_falls_back_to_whole_text_when_counts_differ(
+    make_embedder: EmbedderFactory,
+) -> None:
+    source, target = chapter_corpus()
+    embedder = make_embedder(source, target)
+    aligner = VecalignAligner(max_size=4)
+    whole = align_texts(source, target, embedder, aligner)
+    assert align_by_chapters(source, target, [0, 8], [0], embedder, aligner) == whole
+    assert align_by_chapters(source, target, [], [0, 8], embedder, aligner) == whole
 
 
 def unmatched() -> AlignedPair:

@@ -192,6 +192,10 @@ export function sideSentences(side: SideData): string[] {
   return side.history.present.sentences;
 }
 
+export function chapterIndices(side: SideData): number[] {
+  return side.history.present.chapter_starts.map((s) => s.sentence_index);
+}
+
 export function hasEdits(side: SideData): boolean {
   return side.history.past.length > 0 || side.history.future.length > 0;
 }
