@@ -7,6 +7,7 @@ export interface Availability {
   edit: boolean;
   merge: boolean;
   chapter: boolean;
+  startHere: boolean;
   unmark: boolean;
 }
 
@@ -44,6 +45,7 @@ export function availability(
     edit: index !== null,
     merge: index !== null && index < last,
     chapter: canBeChapterTitle(side, selected),
+    startHere: index !== null && !isChapterStart(side, index),
     unmark: index !== null && isChapterStart(side, index),
   };
 }

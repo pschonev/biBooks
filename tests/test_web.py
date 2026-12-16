@@ -121,7 +121,7 @@ def test_preview_html_is_a_standalone_page_with_the_layout_css() -> None:
     assert "<link" not in side_by_side
 
 
-def test_preview_html_shows_at_most_max_pairs_of_the_first_chapter() -> None:
+def test_preview_html_shows_at_most_max_pairs_across_chapters() -> None:
     pairs = numbered_pairs(50)
     sources = [p.source_text for p in pairs]
     assert (
@@ -132,9 +132,15 @@ def test_preview_html_shows_at_most_max_pairs_of_the_first_chapter() -> None:
     chaptered = preview_request(
         chapter_starts=[{"sentence_index": 10, "title": "Second"}]
     )
-    first_chapter = web.preview_html(pairs, sources, chaptered, max_pairs=20)
-    assert first_chapter.count('class="pair"') == 10
-    assert "Source 10." not in first_chapter
+    spanning = web.preview_html(pairs, sources, chaptered, max_pairs=20)
+    assert spanning.count('class="pair"') == 20
+    assert "<h1>Test</h1>" in spanning
+    assert "<h1>Second</h1>" in spanning
+    assert "Source 19." in spanning
+    assert "Source 20." not in spanning
+    within_first = web.preview_html(pairs, sources, chaptered, max_pairs=5)
+    assert within_first.count('class="pair"') == 5
+    assert "<h1>Second</h1>" not in within_first
 
 
 def test_preview_html_shows_the_translated_title_from_target_chapters() -> None:

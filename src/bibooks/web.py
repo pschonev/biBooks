@@ -248,15 +248,20 @@ def preview_html(
     *,
     max_pairs: int = PREVIEW_MAX_PAIRS,
 ) -> str:
-    """Standalone HTML page of the first chapter's first pairs, styled like the EPUB."""
+    """Standalone HTML page of the book's first pairs across chapters, styled like the EPUB."""
     chapters = request_chapters(pairs, source_sentences, request)
     if request.join_short_pairs:
         chapters = join_short_chapters(chapters)
     if not chapters:
         msg = "Cannot preview a book without chapters"
         raise ValueError(msg)
-    first = chapters[0]
-    excerpt = replace(first, pairs=first.pairs[:max_pairs])
+    excerpt: list[Chapter] = []
+    remaining = max_pairs
+    for chapter in chapters:
+        if remaining <= 0:
+            break
+        excerpt.append(replace(chapter, pairs=chapter.pairs[:remaining]))
+        remaining -= len(chapter.pairs)
     return render_preview(
         excerpt, request.source_language, request.target_language, request.layout
     )

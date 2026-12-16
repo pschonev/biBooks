@@ -49,8 +49,8 @@ export function CleanupStep({ state, dispatch }: CleanupStepProps) {
             Book: {sourceChapters.toLocaleString()}{" "}
             {sourceChapters === 1 ? "chapter" : "chapters"}, translation:{" "}
             {targetChapters.toLocaleString()}. Mark the same chapters on both
-            sides so they are matched chapter by chapter and get translated
-            titles.
+            sides, using “Start chapter here” where a side has no title line, so
+            they are matched chapter by chapter and get translated titles.
           </span>
         </p>
       )}

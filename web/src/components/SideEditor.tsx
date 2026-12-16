@@ -62,11 +62,13 @@ export function SideEditor({
           }}
         >
           <label className="min-w-40 flex-1 text-sm font-medium">
-            Chapter title (replaces{" "}
-            {draft.indices.length === 1
-              ? `line ${draft.indices[0] + 1}`
-              : `lines ${draft.indices[0] + 1} to ${draft.indices[draft.indices.length - 1] + 1}`}
-            )
+            {draft.startAt === null
+              ? `Chapter title (replaces ${
+                  draft.indices.length === 1
+                    ? `line ${draft.indices[0] + 1}`
+                    : `lines ${draft.indices[0] + 1} to ${draft.indices[draft.indices.length - 1] + 1}`
+                })`
+              : `Chapter title (starts at line ${draft.startAt + 1})`}
             <input
               type="text"
               value={draft.title}
@@ -78,7 +80,11 @@ export function SideEditor({
               className={`${INPUT} mt-1`}
             />
           </label>
-          <button type="submit" className={BUTTON_SMALL}>
+          <button
+            type="submit"
+            disabled={draft.startAt !== null && draft.title.trim() === ""}
+            className={BUTTON_SMALL}
+          >
             Create chapter
           </button>
           <button type="button" onClick={editor.cancelChapter} className={BUTTON_SMALL}>

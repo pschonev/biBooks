@@ -99,6 +99,13 @@ export function CleanupToolbar({ editor }: { editor: CleanupEditor }) {
         onClick={editor.startChapter}
       />
       <ToolButton
+        label="Start chapter here"
+        title="Start a new chapter at the selected line and type its title"
+        icon={<BookmarkPlus className={ICON} aria-hidden="true" />}
+        disabled={!can.startHere}
+        onClick={editor.startChapterHere}
+      />
+      <ToolButton
         label="Remove chapter mark"
         title="The selected line no longer starts a chapter; lines used as its title come back"
         icon={<BookmarkMinus className={ICON} aria-hidden="true" />}
