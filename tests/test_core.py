@@ -194,6 +194,61 @@ def test_split_chapters_uses_target_starts_when_source_has_none() -> None:
     assert [len(c.pairs) for c in chapters] == [1, 2]
 
 
+def leading_title_pairs() -> list[AlignedPair]:
+    return [
+        AlignedPair((), (0,), "", "Bela.", 0.0),
+        AlignedPair((0,), (1,), "a", "x", 1.0),
+        AlignedPair((1,), (2,), "b", "y", 1.0),
+    ]
+
+
+def test_split_chapters_joins_leftover_pairs_to_first_source_chapter() -> None:
+    chapters = split_chapters(
+        leading_title_pairs(), ["a", "b"], None, "Book", [ChapterStart(0, "BELA")]
+    )
+    assert [c.title for c in chapters] == ["BELA"]
+    assert [len(c.pairs) for c in chapters] == [3]
+
+
+def test_split_chapters_joins_leftover_pairs_to_first_target_chapter() -> None:
+    pairs = [
+        AlignedPair((0,), (), "Bela.", "", 0.0),
+        AlignedPair((1,), (0,), "a", "x", 1.0),
+        AlignedPair((2,), (1,), "b", "y", 1.0),
+    ]
+    chapters = split_chapters(
+        pairs, ["Bela.", "a", "b"], None, "Book", (), [ChapterStart(0, "BELA")]
+    )
+    assert [c.title for c in chapters] == ["BELA"]
+    assert [len(c.pairs) for c in chapters] == [3]
+
+
+def test_split_chapters_joins_leftover_pairs_to_first_regex_chapter() -> None:
+    pairs = [
+        AlignedPair((), (0,), "", "Titel", 0.0),
+        AlignedPair((0,), (1,), "CHAPTER I Start", "x", 1.0),
+        AlignedPair((1,), (2,), "text", "y", 1.0),
+    ]
+    chapters = split_chapters(
+        pairs, ["CHAPTER I Start", "text"], r"CHAPTER .{1,4} .*", "Book"
+    )
+    assert [c.title for c in chapters] == ["CHAPTER I Start"]
+    assert [len(c.pairs) for c in chapters] == [3]
+
+
+def test_split_chapters_keeps_prologue_with_key_side_sentences() -> None:
+    pairs = [
+        AlignedPair((), (0,), "", "Titel", 0.0),
+        AlignedPair((0,), (1,), "prologue", "x", 1.0),
+        AlignedPair((1,), (2,), "a", "y", 1.0),
+    ]
+    chapters = split_chapters(
+        pairs, ["prologue", "a"], None, "Book", [ChapterStart(1, "One")]
+    )
+    assert [c.title for c in chapters] == ["Book", "One"]
+    assert [len(c.pairs) for c in chapters] == [2, 1]
+
+
 def test_split_chapters_pairs_titles_when_both_sides_have_as_many_starts() -> None:
     sentences = ["a", "b", "c", "d"]
     chapters = split_chapters(

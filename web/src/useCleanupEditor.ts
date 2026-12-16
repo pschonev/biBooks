@@ -12,6 +12,7 @@ import {
 import {
   deleteSentences,
   editSentence,
+  markChapter,
   mergeSentences,
   restoreDeleted,
   skipEnd,
@@ -41,6 +42,7 @@ import {
 
 export interface ChapterDraft {
   indices: number[];
+  startAt: number | null;
   title: string;
 }
 
@@ -76,6 +78,7 @@ export interface CleanupEditor {
   splitEditing: (draft: string, cursor: number) => void;
   merge: () => void;
   startChapter: () => void;
+  startChapterHere: () => void;
   cancelChapter: () => void;
   setChapterTitle: (title: string) => void;
   saveChapter: () => void;
@@ -260,15 +263,33 @@ export function useCleanupEditor(
       setEditing(null);
       setChapterDraft({
         indices: selected,
+        startAt: null,
         title: selected.map((i) => side.sentences[i]).join(" "),
       });
+    },
+    startChapterHere: () => {
+      if (!can.startHere || only === null) return;
+      setEditing(null);
+      setChapterDraft({ indices: [], startAt: only, title: "" });
     },
     cancelChapter: () => setChapterDraft(null),
     setChapterTitle: (title) =>
       setChapterDraft((draft) => (draft === null ? null : { ...draft, title })),
     saveChapter: () => {
       if (chapterDraft === null) return;
-      const { indices, title } = chapterDraft;
+      const { indices, startAt, title } = chapterDraft;
+      if (startAt !== null) {
+        if (title.trim() === "") return;
+        if (
+          commit(
+            (current) => markChapter(current, startAt, title),
+            (next) => nearestSelection(next, startAt),
+          )
+        ) {
+          setChapterDraft(null);
+        }
+        return;
+      }
       if (
         commit(
           (current) => titleToChapter(current, indices, title),

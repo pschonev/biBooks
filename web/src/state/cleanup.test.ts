@@ -320,6 +320,13 @@ describe("chapter marks", () => {
     expect(marked.cleanup).toEqual([{ type: "mark_chapter", index: 3, title: "New" }]);
   });
 
+  it("starts a chapter on a plain line with a typed title and removes no lines", () => {
+    const marked = markChapter(BOOK, 2, " Bela ");
+    expect(marked.sentences).toEqual(BOOK.sentences);
+    expect(starts(marked)).toContainEqual([2, "Bela"]);
+    expect(marked.cleanup).toEqual([{ type: "mark_chapter", index: 2, title: "Bela" }]);
+  });
+
   it("defaults the title to the line text and keeps starts sorted", () => {
     const marked = markChapter(BOOK, 2, "  ");
     expect(marked.chapter_starts.map((s) => s.sentence_index)).toEqual([0, 1, 2, 3, 5, 7]);
@@ -404,6 +411,13 @@ describe("titleToChapter", () => {
     expect(availability(BOOK, [1, 3]).chapter).toBe(false);
     expect(availability(BOOK, [6, 7]).chapter).toBe(false);
     expect(availability(BOOK, []).chapter).toBe(false);
+  });
+
+  it("offers a chapter start only for one line that does not start a chapter yet", () => {
+    expect(availability(BOOK, [2]).startHere).toBe(true);
+    expect(availability(BOOK, [3]).startHere).toBe(false);
+    expect(availability(BOOK, [1, 2]).startHere).toBe(false);
+    expect(availability(BOOK, []).startHere).toBe(false);
   });
 });
 

@@ -122,13 +122,16 @@ def layout_css(layout: Layout) -> str:
 
 
 def render_preview(
-    chapter: Chapter, source_language: str, target_language: str, layout: Layout
+    chapters: Sequence[Chapter],
+    source_language: str,
+    target_language: str,
+    layout: Layout,
 ) -> str:
-    """One chapter as a standalone HTML page with the layout's CSS inlined."""
+    """Chapters one after another as a standalone HTML page with the layout's CSS inlined."""
     return ENVIRONMENT.get_template("chapter.xhtml.jinja").render(
         src_lang=source_language,
         tgt_lang=target_language,
-        chapter=chapter_views([chapter])[0],
+        chapters=chapter_views(chapters),
         inline_css=layout_css(layout),
     )
 
@@ -181,7 +184,7 @@ def render_epub(
     def render(template: str, **extra: object) -> bytes:
         return (
             ENVIRONMENT.get_template(template)
-            .render(**context, **extra)
+            .render(**(context | extra))
             .encode("utf-8")
         )
 
@@ -196,7 +199,9 @@ def render_epub(
         rendered[f"{OEBPS}/cover.xhtml"] = render("cover.xhtml.jinja")
         rendered[f"{OEBPS}/{cover.file}"] = cover.data
     for view in views:
-        rendered[f"{OEBPS}/{view.file}"] = render("chapter.xhtml.jinja", chapter=view)
+        rendered[f"{OEBPS}/{view.file}"] = render(
+            "chapter.xhtml.jinja", chapters=[view]
+        )
     return rendered
 
 

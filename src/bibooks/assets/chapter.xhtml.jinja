@@ -5,7 +5,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">
 <head>
   <meta charset="utf-8"/>
-  <title>{{ chapter.title }}</title>
+  <title>{{ chapters[0].title }}</title>
 {% if inline_css %}
   <style>
 {{ inline_css | safe }}
@@ -15,6 +15,7 @@
 {% endif %}
 </head>
 <body>
+{% for chapter in chapters %}
   <h1>{{ chapter.title }}</h1>
 {% if chapter.translated_title %}
   <p class="tgt-title" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ chapter.translated_title }}</p>
@@ -28,6 +29,7 @@
     <p class="tgt" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ target }}</p>
 {% endif %}
   </div>
+{% endfor %}
 {% endfor %}
 </body>
 </html>

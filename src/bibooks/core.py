@@ -167,19 +167,22 @@ def group_chapters(
     pairs: Sequence[AlignedPair],
     heading_of: Callable[[AlignedPair], Heading | None],
     default_title: str,
+    key_indices: Callable[[AlignedPair], Sequence[int]],
 ) -> list[Chapter]:
-    """Start a new chapter at each pair that has a heading; earlier pairs form a default-titled chapter."""
+    """Start a chapter at each heading; leading pairs without key-side sentences join the first chapter."""
     chapters: list[Chapter] = []
     title = default_title
     translated: str | None = None
     current: list[AlignedPair] = []
+    titled = False
     for pair in pairs:
         found = heading_of(pair)
         if found is not None:
-            if current:
+            if titled or any(key_indices(p) for p in current):
                 chapters.append(Chapter(title, tuple(current), translated))
+                current = []
             title, translated = found
-            current = []
+            titled = True
         current.append(pair)
     if current:
         chapters.append(Chapter(title, tuple(current), translated))
@@ -202,7 +205,9 @@ def split_chapters(
             found = first_heading(pair, source_sentences, heading)
             return None if found is None else (found, None)
 
-        return group_chapters(pairs, regex_heading, default_title)
+        return group_chapters(
+            pairs, regex_heading, default_title, attrgetter("source_indices")
+        )
     source_titles = {start.sentence_index: start.title for start in chapter_starts}
     if source_titles:
         translations = translated_titles(chapter_starts, target_starts)
@@ -210,6 +215,7 @@ def split_chapters(
             pairs,
             lambda p: heading_at(p.source_indices, source_titles, translations),
             default_title,
+            attrgetter("source_indices"),
         )
     target_titles = {start.sentence_index: start.title for start in target_starts}
     if target_titles:
@@ -217,6 +223,7 @@ def split_chapters(
             pairs,
             lambda p: heading_at(p.target_indices, target_titles, {}),
             default_title,
+            attrgetter("target_indices"),
         )
     return [Chapter(default_title, tuple(pairs))] if pairs else []
 
