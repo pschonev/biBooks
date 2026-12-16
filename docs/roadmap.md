@@ -33,6 +33,9 @@ Tap-to-define in the language being learned.
 
 - **Approach:** do not build dictionaries ourselves. [wiktionary-to-kindle](https://github.com/nyg/wiktionary-to-kindle) (BSD-3-Clause, maintained) already builds Kindle dictionaries from Wiktionary for any language pair. Link to it from the README and the web app's download step.
 - **Our part:** keep `dc:language` and per-side `lang`/`xml:lang` attributes correct so readers pick the right dictionary. Test on a device whether Kindle honours per-paragraph `lang` in mixed-language books.
+- **Next step (idea):** pair-specific instructions in the Download step, since both languages are known there. For example: "In wiktionary-to-kindle choose edition **German**, word language **Russian**", or the English edition when kaikki.org has no edition in the reader's language.
+- **Prebuilt dictionaries (idea):** ask the wiktionary-to-kindle author whether they would publish ready-made dictionaries for popular pairs in their own releases. Real combinations are only "reader's edition (about a dozen exist, English covers nearly every language) × our word languages", not every pair.
+- **Ruled out:** building in the browser (the tool is Java with a native build step, input is about 1 GB per language, and kaikki.org sends no CORS headers) and building a fixed set in GitHub Actions (50–300 MB per file, weekly data changes, CC BY-SA attribution, and a browser can't trigger an Action without a token).
 - **Open:** other readers (Kobo, KOReader/StarDict) would need a different tool.
 
 ## Reading aids in the browser (pinyin)
