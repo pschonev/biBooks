@@ -10,7 +10,14 @@ import numpy as np
 
 from bibooks.aligners.vecalign import MIN_MAX_SIZE, VecalignAligner, vecalign_overlaps
 from bibooks.core import QualityReport, align_by_chapters, split_chapters, summarize
-from bibooks.domain import AlignedPair, BookMeta, Chapter, ChapterStart, Layout
+from bibooks.domain import (
+    AlignedPair,
+    BookMeta,
+    Chapter,
+    ChapterStart,
+    Layout,
+    upgrade_layout,
+)
 from bibooks.ebook import (
     alignment_json,
     epub_bytes,
@@ -55,7 +62,7 @@ class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
     source_language: str
     target_language: str
     chapter_regex: str | None = None
-    layout: Layout = "vertical"
+    layout: Layout = "alternating"
     join_short_pairs: bool = False
     year: str | None = None
     publisher: str | None = None
@@ -93,6 +100,11 @@ class QualityReportDTO(msgspec.Struct, frozen=True):
     p90_score: float
     longest_unmatched_run: tuple[int, int]
     warnings: list[str]
+
+
+def load_book_request(data: str | bytes) -> BookRequest:
+    """Decode a book request, accepting the legacy layout name "vertical"."""
+    return msgspec.convert(upgrade_layout(msgspec.json.decode(data)), BookRequest)
 
 
 def pair_to_dto(pair: AlignedPair) -> PairDTO:

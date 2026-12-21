@@ -1,7 +1,21 @@
 from dataclasses import dataclass
 from typing import Literal
 
-Layout = Literal["vertical", "side-by-side"]
+Layout = Literal["alternating", "side-by-side"]
+LEGACY_ALTERNATING = "vertical"
+
+
+def upgrade_layout(raw: object, *parents: str) -> object:
+    """Rename the legacy layout "vertical" in a freshly decoded document.
+
+    `parents` is the key path to the table that holds `layout`.
+    """
+    table = raw
+    for key in parents:
+        table = table.get(key) if isinstance(table, dict) else None
+    if isinstance(table, dict) and table.get("layout") == LEGACY_ALTERNATING:
+        table["layout"] = "alternating"
+    return raw
 
 
 @dataclass(frozen=True, slots=True)

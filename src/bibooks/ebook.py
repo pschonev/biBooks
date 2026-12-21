@@ -23,7 +23,7 @@ COVER_EXTENSIONS: Mapping[str, str] = {
 }
 OEBPS = "OEBPS"
 CSS_FILES: Mapping[Layout, str] = {
-    "vertical": "vertical.css",
+    "alternating": "alternating.css",
     "side-by-side": "side_by_side.css",
 }
 SHORT_SIDE_MAX_CHARS = 60

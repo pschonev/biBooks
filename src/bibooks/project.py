@@ -14,6 +14,7 @@ from bibooks.domain import (
     ChapterStart,
     Cover,
     Layout,
+    upgrade_layout,
 )
 
 MANUAL_SCORE = 1.0
@@ -127,7 +128,7 @@ class ProjectMetadata(msgspec.Struct, frozen=True, kw_only=True):
 
 
 class ProjectSettings(msgspec.Struct, frozen=True, kw_only=True):
-    layout: Layout = "vertical"
+    layout: Layout = "alternating"
     max_alignment_size: int = DEFAULT_MAX_ALIGNMENT_SIZE
     chapter_regex: str | None = None
     stress: bool = False
@@ -207,7 +208,8 @@ def validate_project(project: ProjectFile) -> None:
 
 def load_project(data: bytes) -> ProjectFile:
     """Decode and validate a project file; raises msgspec.DecodeError or ValueError."""
-    project = msgspec.json.decode(data, type=ProjectFile)
+    raw = upgrade_layout(msgspec.json.decode(data), "settings")
+    project = msgspec.convert(raw, ProjectFile)
     validate_project(project)
     return project
 

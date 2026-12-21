@@ -10,7 +10,7 @@ interface LayoutPickerProps {
 const LINE = "h-1.5 rounded-full bg-slate-400 dark:bg-slate-500";
 const ACCENT = "h-1.5 rounded-full bg-indigo-400";
 
-function VerticalPreview() {
+function AlternatingPreview() {
   return (
     <div aria-hidden="true" className="w-24 space-y-1.5 rounded border border-slate-300 p-2 dark:border-slate-700">
       <div className={`${LINE} w-full`} />
@@ -46,10 +46,10 @@ export function LayoutPicker({ value, onChange }: LayoutPickerProps) {
   const name = useId();
   const options = [
     {
-      layout: "vertical" as const,
-      label: "One after the other",
+      layout: "alternating" as const,
+      label: "Alternating",
       hint: "Each sentence, then its translation underneath. Works well on small screens.",
-      preview: <VerticalPreview />,
+      preview: <AlternatingPreview />,
     },
     {
       layout: "side-by-side" as const,

@@ -28,7 +28,7 @@ CHAPTERS = [Chapter("One", PAIRS), Chapter("Two", PAIRS[:1])]
 XHTML_NS = "{http://www.w3.org/1999/xhtml}"
 
 
-def build(layout: Layout = "vertical") -> dict[str, bytes]:
+def build(layout: Layout = "alternating") -> dict[str, bytes]:
     return render_epub(CHAPTERS, META, layout, MODIFIED)
 
 
@@ -84,7 +84,7 @@ def test_navigation_lists_every_chapter() -> None:
 
 def test_translated_title_follows_the_heading_in_the_target_language() -> None:
     chapters = [Chapter("One", PAIRS, "Eins & Co"), Chapter("Two", PAIRS[:1])]
-    files = render_epub(chapters, META, "vertical", MODIFIED)
+    files = render_epub(chapters, META, "alternating", MODIFIED)
     first = ET.fromstring(files["OEBPS/chapter_001.xhtml"])  # noqa: S314
     (title,) = [
         p for p in first.iter(f"{XHTML_NS}p") if p.attrib.get("class") == "tgt-title"
@@ -98,9 +98,9 @@ def test_translated_title_follows_the_heading_in_the_target_language() -> None:
 
 
 def test_layout_selects_css() -> None:
-    vertical = build("vertical")["OEBPS/style.css"]
+    alternating = build("alternating")["OEBPS/style.css"]
     side_by_side = build("side-by-side")["OEBPS/style.css"]
-    assert b"display: table" not in vertical
+    assert b"display: table" not in alternating
     assert b"display: table" in side_by_side
 
 
@@ -125,7 +125,7 @@ def test_optional_metadata_and_cover_are_written_reproducibly() -> None:
         description="About",
         cover=Cover("image/jpeg", b"JPEG"),
     )
-    files = render_epub(CHAPTERS, meta, "vertical", MODIFIED)
+    files = render_epub(CHAPTERS, meta, "alternating", MODIFIED)
     opf = ET.fromstring(files["OEBPS/content.opf"])  # noqa: S314
     dc = "{http://purl.org/dc/elements/1.1/}"
     assert opf.findtext(f".//{dc}date") == "1915"
@@ -142,7 +142,7 @@ def test_optional_metadata_and_cover_are_written_reproducibly() -> None:
     page = ET.fromstring(files["OEBPS/cover.xhtml"])  # noqa: S314
     assert next(page.iter(f"{XHTML_NS}img")).attrib["alt"]
     assert epub_bytes(files) == epub_bytes(
-        render_epub(CHAPTERS, meta, "vertical", MODIFIED)
+        render_epub(CHAPTERS, meta, "alternating", MODIFIED)
     )
 
 
@@ -157,7 +157,7 @@ def test_without_optional_metadata_no_cover_or_dates_are_written() -> None:
 def test_unsupported_cover_type_is_rejected() -> None:
     meta = BookMeta("T", "A", "en", "de", cover=Cover("image/bmp", b"x"))
     with pytest.raises(ValueError, match="cover image type"):
-        render_epub(CHAPTERS, meta, "vertical", MODIFIED)
+        render_epub(CHAPTERS, meta, "alternating", MODIFIED)
 
 
 def pair(
@@ -242,8 +242,8 @@ def test_merging_empty_sides_leaves_no_double_spaces() -> None:
 
 def test_join_short_changes_only_the_rendered_book() -> None:
     chapters = [Chapter("One", (pair(0, "A.", "B."), pair(1, "C.", "D.")))]
-    plain = render_epub(chapters, META, "vertical", MODIFIED)
-    joined = render_epub(chapters, META, "vertical", MODIFIED, join_short=True)
+    plain = render_epub(chapters, META, "alternating", MODIFIED)
+    joined = render_epub(chapters, META, "alternating", MODIFIED, join_short=True)
     assert plain["OEBPS/chapter_001.xhtml"].count(b'class="pair"') == 2
     assert joined["OEBPS/chapter_001.xhtml"].count(b'class="pair"') == 1
     assert len(chapters[0].pairs) == 2

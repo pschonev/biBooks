@@ -1,4 +1,4 @@
-export type Layout = "vertical" | "side-by-side";
+export type Layout = "alternating" | "side-by-side";
 
 export type CleanupStep =
   | { type: "skip_start"; n: number }

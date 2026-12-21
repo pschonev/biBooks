@@ -1,0 +1,14 @@
+{
+  "name": "bibooks-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "record": "node scripts/record.mjs",
+    "dev": "npx --yes hyperframes@0.10.58 preview",
+    "check": "npx --yes hyperframes@0.10.58 check",
+    "render": "npx --yes hyperframes@0.10.58 render"
+  },
+  "devDependencies": {
+    "playwright-core": "1.57.0"
+  }
+}

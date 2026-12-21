@@ -78,12 +78,12 @@ def align(
 
 
 def build_epub(pairs_json, source_json, request_json):
-    request = msgspec.json.decode(request_json, type=web.BookRequest)
+    request = web.load_book_request(request_json)
     return web.build_epub(_pairs(pairs_json), _strings(source_json), request)
 
 
 def preview_html(pairs_json, source_json, request_json):
-    request = msgspec.json.decode(request_json, type=web.BookRequest)
+    request = web.load_book_request(request_json)
     return web.preview_html(_pairs(pairs_json), _strings(source_json), request)
 
 

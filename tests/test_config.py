@@ -44,8 +44,15 @@ def test_minimal_config_gets_defaults_and_resolved_paths(tmp_path: Path) -> None
     assert config.source.path == base / "src.txt"
     assert config.target.path == (tmp_path / "tgt.txt").resolve()
     assert config.output.path == base / "out" / "book.epub"
-    assert config.output.layout == "vertical"
+    assert config.output.layout == "alternating"
     assert config.alignment == AlignmentConfig()
+
+
+def test_legacy_vertical_layout_loads_as_alternating(tmp_path: Path) -> None:
+    text = MINIMAL.replace(
+        'path = "out/book.epub"', 'path = "o.epub"\nlayout = "vertical"'
+    )
+    assert load_config(write_config(tmp_path, text)).output.layout == "alternating"
 
 
 def test_book_section_is_optional_and_cleaning_and_cover_are_resolved(

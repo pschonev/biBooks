@@ -96,6 +96,19 @@ def preview_request(**changes: object) -> web.BookRequest:
     return msgspec.convert(fields, web.BookRequest)
 
 
+def test_book_request_accepts_the_legacy_vertical_layout() -> None:
+    raw = msgspec.json.encode(
+        {
+            "title": "T",
+            "author": "A",
+            "source_language": "en",
+            "target_language": "de",
+            "layout": "vertical",
+        }
+    )
+    assert web.load_book_request(raw).layout == "alternating"
+
+
 def numbered_pairs(count: int, source: str = "Source") -> list[web.PairDTO]:
     return [
         web.PairDTO([i], [i], f"{source} {i}.", f"Target {i}.", 1.0)

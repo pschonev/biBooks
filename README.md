@@ -1,10 +1,39 @@
 # biBooks
 
-Create bilingual e-books for language learning. Give biBooks two texts of the same book in two languages. It aligns them sentence by sentence and writes an EPUB that shows each passage with its translation.
+Turn two editions of the same book, the original and a published translation, into one bilingual e-book for language learning. biBooks matches them sentence by sentence and writes an EPUB for Kindle, Kobo, Tolino or any other e-reader.
 
-Alignment uses [Vecalign](https://github.com/thompsonb/vecalign) on multilingual sentence embeddings, so 1:1, 1:n and n:1 matches and omissions are handled.
+**[Open the web app](https://pschonev.github.io/biBooks/)**: free, open source, nothing to install. Everything runs in your browser, so your books are never uploaded.
 
-## Install
+<!-- Trailer: upload promo/renders/trailer.mp4 to a GitHub issue or PR comment and put the user-attachments URL on its own line here. -->
+
+<!-- Kindle photos: add docs/images/kindle-1.jpg and docs/images/kindle-2.jpg, then uncomment.
+<p>
+  <img src="docs/images/kindle-1.jpg" alt="A bilingual book on a Kindle" width="49%">
+  <img src="docs/images/kindle-2.jpg" alt="Close-up of a bilingual page on a Kindle" width="49%">
+</p>
+-->
+
+## What it does
+
+- **Real translations, not machine translation.** You bring both editions, for example Lermontov in Russian and a published German translation, and biBooks pairs each passage with its translation. 1:1, 1:n and n:1 matches and omissions are handled.
+- **Whole e-books in, one e-book out.** EPUB, plain text or pasted text. Project Gutenberg boilerplate, tables of contents and front matter are removed; chapters, title, author and cover are taken from the EPUB.
+- **You stay in control.** Clean up both texts, review every match with the weak spots highlighted, fix pairs by hand, and set chapters on both sides so headings show both titles.
+- **Made for e-readers.** Each passage followed by its translation, or side by side on larger screens. No fonts or scripts in the book, so it works on e-ink. Optional Russian stress marks.
+- **Private and free.** The web app runs entirely in your browser (Pyodide, WebAssembly). There is also a command-line tool. MIT licensed.
+
+You need both editions of the book. biBooks is meant for books you own or that are in the public domain, such as those on [Project Gutenberg](https://www.gutenberg.org/).
+
+### Reading the result
+
+- **Kindle:** send the EPUB with [Send to Kindle](https://www.amazon.com/sendtokindle). A Kindle cannot open an EPUB copied over USB.
+- **Kobo, Tolino, PocketBook, Apple Books, KOReader:** open or copy the EPUB directly.
+- **Tap to look up words:** build a free dictionary for your language pair with [wiktionary-to-kindle](https://github.com/nyg/wiktionary-to-kindle).
+
+## Command-line tool
+
+The rest of this README covers the CLI, which is faster for long books (a novel aligns in about 3 minutes) and scriptable.
+
+### Install
 
 ```bash
 uv tool install git+https://github.com/pschonev/biBooks
@@ -22,7 +51,7 @@ Notes:
 - The `russian` extra downloads about 27 MB of ruaccent models on first use.
 - The `torch` extra adds the `sentence-transformers` embedding backend.
 
-## Usage
+### Usage
 
 Inputs are `.txt` or `.epub` files. Text is split into sentences automatically. Files that already have one sentence per line (see `books/`) are kept as they are.
 
@@ -33,7 +62,7 @@ bibooks create SOURCE TARGET -o book.epub --src-lang en --tgt-lang de \
 
 Run `bibooks create --help` for all options.
 
-### Whole e-books
+#### Whole e-books
 
 Two EPUBs of the same book usually work as they are:
 
@@ -62,11 +91,11 @@ bibooks create a.epub b.epub -o out.epub \
 bibooks extract a.epub -o a.txt --lang en --skip-start 12 --drop-regex "^Page \d+$"
 ```
 
-### Quality summary
+#### Quality summary
 
 After aligning, `create` logs one line with the number of pairs, the share of unmatched pairs (a sentence with no counterpart), the median and 90th percentile score and the longest run of unmatched pairs. It warns when 15% or more of the pairs are unmatched or 25 or more unmatched pairs follow each other. Healthy books are at 0-3% unmatched with runs of at most about 13.
 
-### Project files
+#### Project files
 
 A `.bibooks.json` project is a versioned, self-contained snapshot: metadata (with cover), both texts with their cleaned sentences, chapter starts, the alignment and the settings. The web app saves and opens them. Build an EPUB from one without aligning again:
 
@@ -76,7 +105,7 @@ bibooks build-project book.bibooks.json -o out.epub [--stress] [--join-short-pai
 
 Loading validates the alignment: every sentence of both sides is in exactly one pair, the indices of a pair are consecutive, and pairs follow the text order. `--stress` (or `"stress": true` in the file's settings) needs a Russian source. `--join-short-pairs` (or `"join_short_pairs": true` in the settings) joins very short pairs with the pair before them.
 
-### TOML config
+#### TOML config
 
 Describe the book in a TOML file and build it:
 
@@ -100,12 +129,12 @@ language = "de"
 
 [output]
 path = "../output/holmes_four.epub"
-layout = "vertical"
+layout = "alternating"
 ```
 
 Relative paths are resolved against the config file's directory.
 
-### Config reference
+#### Config reference
 
 | Section | Key | Default | Meaning |
 | --- | --- | --- | --- |
@@ -121,7 +150,7 @@ Relative paths are resolved against the config file's directory.
 | `source`, `target` | `drop_regex` | none | Drop every sentence matching this regex |
 | `source` | `stress` | `false` | Add Russian stress marks with ruaccent (needs the `russian` extra) |
 | `output` | `path` | required | EPUB file to write |
-| `output` | `layout` | `"vertical"` | `"vertical"` or `"side-by-side"` |
+| `output` | `layout` | `"alternating"` | `"alternating"` or `"side-by-side"` (the old name `vertical` is still accepted) |
 | `output` | `join_short_pairs` | `false` | Join very short pairs (both sides up to 60 characters) with the pair before them in the book; the alignment is unchanged. CLI: `--join-short-pairs` |
 | `output` | `save_alignment_json` | `false` | Also write `<output>.align.json` |
 | `alignment` | `embedding_backend` | `"onnx"` | `"onnx"` or `"sentence-transformers"` |
@@ -141,8 +170,8 @@ The `sentence-transformers` backend (`bibooks[torch]`) accepts any model from th
 
 ## Layouts
 
-- `vertical`: each source passage is followed by its translation, smaller and in gray italics.
-- `side-by-side`: the same, but on wide screens the two passages sit in two columns. Narrow screens and e-ink readers without media query support fall back to the vertical look.
+- `alternating`: each source passage is followed by its translation, smaller and in gray italics.
+- `side-by-side`: the same, but on wide screens the two passages sit in two columns. Narrow screens and e-ink readers without media query support fall back to the alternating look.
 
 ## Alignment JSON
 
@@ -158,12 +187,12 @@ uv run pytest -m slow
 
 `pytest` skips the slow tests by default. They download a model or run real inference.
 
-## Web app
+## Web app internals
 
-Try it at <https://pschonev.github.io/biBooks/>. The whole pipeline runs in your browser with Pyodide and transformers.js, so your texts never leave your machine.
+The web app at <https://pschonev.github.io/biBooks/> runs the same Python package in the browser with Pyodide, and computes the sentence embeddings with transformers.js (ONNX). Your texts never leave your machine.
 
 - The first visit downloads about 150 MB (Python runtime plus the embedding model). The browser caches it for later visits.
-- Embedding runs on WebGPU when available, otherwise on single-threaded WebAssembly, which is slow for a full novel. Lower the maximum alignment size in the advanced settings to speed it up.
+- Embedding runs multithreaded in WebAssembly. A full novel takes about 5-15 minutes depending on the computer; the app measures your device and shows an estimate before matching. The CLI is faster for long books.
 - Russian stress marks also work in the web app (about 27 MB download the first time).
 
 Run it locally:
@@ -179,13 +208,12 @@ cd web && npm install && npm run dev
 
 Evaluated ideas (LLM-assisted alignment repair, commentary editions, tap-to-reveal translations, dictionaries, a desktop app) are described in [docs/roadmap.md](docs/roadmap.md).
 
-## Dictionaries
-
-For tap-to-define on Kindle, build a free dictionary for your language pair with [wiktionary-to-kindle](https://github.com/nyg/wiktionary-to-kindle).
-
 ## Credits
 
-- Alignment: [Vecalign](https://github.com/thompsonb/vecalign) by Brian Thompson, Apache-2.0. See `THIRD_PARTY_LICENSES.md`.
+- Alignment: [Vecalign](https://github.com/thompsonb/vecalign) by Brian Thompson, Apache-2.0.
+- Russian stress marks: [ruaccent](https://github.com/Den4ikAI/ruaccent) by Denis Petrov, MIT.
+- Web app font: [Literata](https://github.com/googlefonts/literata), SIL Open Font License.
+- Full license texts are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 - The idea and the first procedure come from a [MobileRead forum post from 2016](https://www.mobileread.com/forums/showthread.php?t=39719#8) by slex and doviende, and a [blog post on creating parallel texts](https://languagefixation.wordpress.com/2011/02/23/how-to-create-parallel-texts-for-language-learning-part-2/).
 
 ## License

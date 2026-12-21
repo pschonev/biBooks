@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>biBooks trailer</title>
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Literata";
+        src: url("assets/fonts/literata-latin-wght-normal.woff2") format("woff2");
+        font-weight: 200 900;
+      }
+      @font-face {
+        font-family: "Literata";
+        font-style: italic;
+        src: url("assets/fonts/literata-latin-wght-italic.woff2") format("woff2");
+        font-weight: 200 900;
+      }
+      :root {
+        --bezel: #1f1f1f;
+        --paper: #f1efe9;
+        --ink: #1b1b1b;
+        --muted: #5f5d58;
+        --rule: #d6d2c8;
+        --font: "Literata", Georgia, serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--bezel);
+        font-family: var(--font);
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+      }
+      .screen {
+        position: absolute;
+        inset: 48px;
+        border-radius: 36px;
+        background: var(--paper);
+        overflow: hidden;
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        color: var(--ink);
+        gap: 28px;
+        padding: 0 160px;
+      }
+      .brand {
+        font-size: 150px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+      }
+      .tagline {
+        font-size: 58px;
+        color: var(--muted);
+      }
+      .quote {
+        font-size: 66px;
+        line-height: 1.25;
+      }
+      .quote .tgt {
+        display: block;
+        font-size: 48px;
+        font-style: italic;
+        color: var(--muted);
+        margin-top: 18px;
+      }
+      .source {
+        font-size: 30px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .feature {
+        display: grid;
+        grid-template-columns: 520px 1fr;
+        align-items: center;
+        gap: 48px;
+        padding: 0 64px 0 88px;
+      }
+      .captions { position: relative; height: 520px; }
+      .captions .caption { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
+      .caption h2 {
+        font-size: 58px;
+        text-wrap: balance;
+        line-height: 1.12;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+      .caption p {
+        margin-top: 26px;
+        font-size: 36px;
+        line-height: 1.35;
+        color: var(--muted);
+      }
+      .step {
+        font-size: 26px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 22px;
+      }
+      .window {
+        position: relative;
+        height: 780px;
+        border-radius: 22px;
+        overflow: hidden;
+        background: #e9e6df;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08);
+      }
+      .window video {
+        position: absolute;
+        width: 1920px;
+        height: 1080px;
+        transform-origin: 0 0;
+      }
+      .panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 120px;
+        gap: 56px;
+      }
+      .panel h2 {
+        font-size: 66px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 32px;
+      }
+      .tile {
+        border: 2px solid var(--rule);
+        border-radius: 22px;
+        padding: 40px 44px;
+        background: #f7f5f0;
+      }
+      .tile h3 {
+        font-size: 44px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .tile p {
+        margin-top: 14px;
+        font-size: 32px;
+        line-height: 1.35;
+        color: var(--muted);
+      }
+      .url {
+        font-size: 54px;
+        color: var(--ink);
+        border-bottom: 3px solid var(--ink);
+        padding-bottom: 6px;
+      }
+      .small {
+        font-size: 36px;
+        color: var(--muted);
+      }
+      .devices {
+        position: relative;
+        justify-self: center;
+        width: 600px;
+        height: 860px;
+      }
+      .device {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 22px;
+      }
+      .bezel {
+        width: 600px;
+        height: 800px;
+        padding: 26px 20px 46px;
+        border-radius: 34px;
+        background: #2a2a2a;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.22);
+      }
+      .page {
+        width: 640px;
+        height: 832px;
+        transform: scale(0.875);
+        transform-origin: 0 0;
+        overflow: hidden;
+        background: #fbfaf7;
+        color: #111;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 25px;
+        line-height: 1.38;
+        padding: 26px 30px;
+      }
+      .page h1 { text-align: center; margin: 0.4em 0 0.6em; font-size: 1.5em; line-height: 1.2; font-weight: 700; }
+      .page .tgt-title { text-align: center; margin: -0.3em 0 1.2em; font-size: 0.85em; color: #555; font-style: italic; }
+      .page .pair { margin: 0 0 1em; }
+      .page .src { margin: 0; }
+      .page .tgt { margin: 0.2em 0 0; font-size: 0.85em; color: #555; font-style: italic; }
+      .sbs .pair { display: table; width: 100%; table-layout: fixed; }
+      .sbs .src, .sbs .tgt { display: table-cell; width: 50%; vertical-align: top; padding: 0 0.5em; margin: 0; }
+      .device-label { font-size: 34px; color: var(--ink); letter-spacing: 0.04em; }
+      .hook h1 { font-size: 96px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.12; color: var(--ink); }
+      .hook p { font-size: 46px; color: var(--muted); }
+      .quote .line { display: flex; align-items: flex-start; justify-content: center; gap: 30px; text-align: left; }
+      .quote .line img { flex: none; width: 72px; height: 54px; border-radius: 6px; margin-top: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,0.12); }
+      .quote .tgt.line img { width: 56px; height: 42px; margin-top: 10px; }
+      .tagline .arrow { color: var(--ink); padding: 0 0.3em; }
+      .grid { display: grid; grid-template-columns: repeat(6, 120px); gap: 18px; }
+      .outro { z-index: 2; }
+      .outro .brand, .outro .url, .outro .small { position: relative; }
+      .glow {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 1100px;
+        height: 560px;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(closest-side, var(--paper) 55%, rgba(241, 239, 233, 0) 100%);
+      }
+      .flag { width: 120px; height: 120px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.08); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="41.0" data-width="1920" data-height="1080">
+      <div class="screen">
+        <div id="hook" class="clip card hook" data-start="0" data-duration="3.6">
+          <h1 id="hook-title">Learn a language<br />by reading real books</h1>
+          <p id="hook-sub">Made for language learners</p>
+        </div>
+        <div id="intro" class="clip card" data-start="3.3" data-duration="6.5">
+          <div class="quote" id="intro-quote" data-hold>
+            <p class="line" id="q-src"><img src="assets/flags/es-4x3.svg" alt="" /><span>En un lugar de la Mancha, de cuyo nombre no quiero acordarme…</span></p>
+            <p class="tgt line" id="q-tgt"><img src="assets/flags/gb-4x3.svg" alt="" /><span>In a village of La Mancha, the name of which I have no desire to call to mind…</span></p>
+          </div>
+          <p class="source" id="intro-source">Cervantes · Don Quijote</p>
+        </div>
+        <div id="title" class="clip card" data-start="9.8" data-duration="3.6">
+          <h1 class="brand">biBooks</h1>
+          <p class="tagline">Two editions of a book<span class="arrow">→</span>one bilingual book</p>
+        </div>
+
+        <div id="tour" class="clip feature">
+          <div class="captions">
+            <div class="caption" id="c1">
+              <p class="step">1 · Add</p>
+              <h2>The original and a real translation</h2>
+              <p>EPUB, TXT or copy-paste. No machine translation.</p>
+            </div>
+            <div class="caption" id="c2">
+              <p class="step">2 · Match</p>
+              <h2>Matched sentence by sentence, in&nbsp;your browser</h2>
+              <p>Nothing is uploaded.</p>
+            </div>
+            <div class="caption" id="c3">
+              <p class="step">3 · Review</p>
+              <h2>Check the matches</h2>
+              <p>Unsure pairs are flagged. Fix them by hand.</p>
+            </div>
+          </div>
+          <div class="window">
+            <video id="v1" data-layout-allow-overflow src="assets/clips/upload.mp4" muted playsinline class="clip" data-start="13.4" data-duration="3.9" style="transform: translate(-202px, 0px) scale(0.785)"></video>
+            <video id="v2" data-layout-allow-overflow src="assets/clips/matching.mp4" muted playsinline class="clip" data-start="16.7" data-duration="4.2" style="transform: translate(-202px, 0px) scale(0.785)"></video>
+            <video id="v3" data-layout-allow-overflow src="assets/clips/review.mp4" muted playsinline class="clip" data-start="20.3" data-duration="3.9" style="transform: translate(-202px, 0px) scale(0.785)"></video>
+          </div>
+        </div>
+        <div id="f4" class="clip feature">
+          <div class="caption">
+            <p class="step">4 · Read</p>
+            <h2>Made for e&#8209;readers</h2>
+            <p>Read along in the layout you like.</p>
+          </div>
+          <div class="devices">
+            <div class="device" id="d1">
+              <div class="bezel" data-layout-ignore><div data-layout-ignore class="page">
+<h1>Dans lequel Phileas Fogg et Passepartout s&#39;acceptent réciproquement</h1>
+  <p class="tgt-title" lang="en">In which Phileas Fogg and Passepartout accept each other</p>
+  <div class="pair">
+    <p class="src" lang="fr">En l&#39;année 1872, la maison portant le numéro 7 de Saville-row, Burlington Gardens, était habitée par Phileas Fogg, l&#39;un des membres les plus singuliers et les plus remarqués du Reform-Club de Londres, bien qu&#39;il semblât prendre à tâche de ne rien faire qui pût attirer l&#39;attention.</p>
+    <p class="tgt" lang="en">Mr. Phileas Fogg lived, in 1872, at No. 7, Saville Row, Burlington Gardens, the house in which Sheridan died in 1814. He was one of the most noticeable members of the Reform Club, though he seemed always to avoid attracting attention; an enigmatical personage, about whom little was known, except that he was a polished man of the world.</p>
+  </div>
+  <div class="pair">
+    <p class="src" lang="fr">On disait qu&#39;il ressemblait à Byron—par la tête, car il était irréprochable quant aux pieds—, mais un Byron à moustaches et à favoris, un Byron impassible, qui aurait vécu mille ans sans vieillir.</p>
+    <p class="tgt" lang="en">People said that he resembled Byron—at least that his head was Byronic; but he was a bearded, tranquil Byron, who might live on a thousand years without growing old.</p>
+  </div>
+  <div class="pair">
+    <p class="src" lang="fr">Anglais, à coup sûr, Phileas Fogg n&#39;était peut-être pas Londonner.</p>
+    <p class="tgt" lang="en">Certainly an Englishman, it was more doubtful whether Phileas Fogg was a Londoner.</p>
+  </div>
+              </div></div>
+              <p class="device-label">Alternating</p>
+            </div>
+            <div class="device" id="d2">
+              <div class="bezel" data-layout-ignore><div data-layout-ignore class="page sbs">
+<h1>Dans lequel Phileas Fogg et Passepartout s&#39;acceptent réciproquement</h1>
+  <p class="tgt-title" lang="en">In which Phileas Fogg and Passepartout accept each other</p>
+  <div class="pair">
+    <p class="src" lang="fr">En l&#39;année 1872, la maison portant le numéro 7 de Saville-row, Burlington Gardens, était habitée par Phileas Fogg, l&#39;un des membres les plus singuliers et les plus remarqués du Reform-Club de Londres, bien qu&#39;il semblât prendre à tâche de ne rien faire qui pût attirer l&#39;attention.</p>
+    <p class="tgt" lang="en">Mr. Phileas Fogg lived, in 1872, at No. 7, Saville Row, Burlington Gardens, the house in which Sheridan died in 1814. He was one of the most noticeable members of the Reform Club, though he seemed always to avoid attracting attention; an enigmatical personage, about whom little was known, except that he was a polished man of the world.</p>
+  </div>
+  <div class="pair">
+    <p class="src" lang="fr">On disait qu&#39;il ressemblait à Byron—par la tête, car il était irréprochable quant aux pieds—, mais un Byron à moustaches et à favoris, un Byron impassible, qui aurait vécu mille ans sans vieillir.</p>
+    <p class="tgt" lang="en">People said that he resembled Byron—at least that his head was Byronic; but he was a bearded, tranquil Byron, who might live on a thousand years without growing old.</p>
+  </div>
+  <div class="pair">
+    <p class="src" lang="fr">Anglais, à coup sûr, Phileas Fogg n&#39;était peut-être pas Londonner.</p>
+    <p class="tgt" lang="en">Certainly an Englishman, it was more doubtful whether Phileas Fogg was a Londoner.</p>
+  </div>
+              </div></div>
+              <p class="device-label">Side by side</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="more" class="clip panel" data-start="31.4" data-duration="4.3">
+          <h2 id="more-title">And more</h2>
+          <div class="tiles">
+            <div class="tile" id="t1"><h3>Clean-up editor</h3><p>Remove lines, fix splits, mark chapters.</p></div>
+            <div class="tile" id="t2"><h3>Save and resume</h3><p>Pick up where you left off.</p></div>
+            <div class="tile" id="t3"><h3>Stress marks</h3><p>Accents show how every Russian word is stressed.</p></div>
+            <div class="tile" id="t4"><h3>Any e-reader</h3><p>Kindle, Kobo, Tolino, Apple Books.</p></div>
+          </div>
+        </div>
+
+        <div id="flags" class="clip card" data-start="35.7" data-duration="5.3">
+          <div class="grid">
+            <img class="flag" data-d="0" src="assets/flags/gb.svg" alt="" />
+            <img class="flag" data-d="1" src="assets/flags/es.svg" alt="" />
+            <img class="flag" data-d="2" src="assets/flags/fr.svg" alt="" />
+            <img class="flag" data-d="3" src="assets/flags/de.svg" alt="" />
+            <img class="flag" data-d="4" src="assets/flags/it.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/pt.svg" alt="" />
+            <img class="flag" data-d="1" src="assets/flags/ru.svg" alt="" />
+            <img class="flag" data-d="2" src="assets/flags/jp.svg" alt="" />
+            <img class="flag" data-d="3" src="assets/flags/cn.svg" alt="" />
+            <img class="flag" data-d="4" src="assets/flags/kr.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/nl.svg" alt="" />
+            <img class="flag" data-d="6" src="assets/flags/se.svg" alt="" />
+            <img class="flag" data-d="2" src="assets/flags/no.svg" alt="" />
+            <img class="flag" data-d="3" src="assets/flags/dk.svg" alt="" />
+            <img class="flag" data-d="4" src="assets/flags/fi.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/pl.svg" alt="" />
+            <img class="flag" data-d="6" src="assets/flags/cz.svg" alt="" />
+            <img class="flag" data-d="7" src="assets/flags/gr.svg" alt="" />
+            <img class="flag" data-d="3" src="assets/flags/tr.svg" alt="" />
+            <img class="flag" data-d="4" src="assets/flags/ua.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/ro.svg" alt="" />
+            <img class="flag" data-d="6" src="assets/flags/hu.svg" alt="" />
+            <img class="flag" data-d="7" src="assets/flags/bg.svg" alt="" />
+            <img class="flag" data-d="8" src="assets/flags/hr.svg" alt="" />
+            <img class="flag" data-d="4" src="assets/flags/rs.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/sk.svg" alt="" />
+            <img class="flag" data-d="6" src="assets/flags/si.svg" alt="" />
+            <img class="flag" data-d="7" src="assets/flags/ee.svg" alt="" />
+            <img class="flag" data-d="8" src="assets/flags/lv.svg" alt="" />
+            <img class="flag" data-d="9" src="assets/flags/lt.svg" alt="" />
+            <img class="flag" data-d="5" src="assets/flags/il.svg" alt="" />
+            <img class="flag" data-d="6" src="assets/flags/in.svg" alt="" />
+            <img class="flag" data-d="7" src="assets/flags/id.svg" alt="" />
+            <img class="flag" data-d="8" src="assets/flags/th.svg" alt="" />
+            <img class="flag" data-d="9" src="assets/flags/vn.svg" alt="" />
+            <img class="flag" data-d="10" src="assets/flags/my.svg" alt="" />
+          </div>
+        </div>
+
+        <div id="outro" class="clip card outro" data-layout-allow-overlap data-start="36.8" data-duration="4.2">
+          <div class="glow" id="glow" data-layout-ignore></div>
+          <h1 class="brand">biBooks</h1>
+          <p class="url">pschonev.github.io/biBooks</p>
+          <p class="small">Free · Open source · Runs in your browser</p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const ease = "power3.out";
+
+      tl.fromTo("#hook-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8, ease }, 0.3);
+      tl.fromTo("#hook-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease }, 1.2);
+      tl.to("#hook", { opacity: 0, duration: 0.25, ease: "power2.in" }, 3.2);
+
+      tl.fromTo("#q-src", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8, ease }, 3.5);
+      tl.fromTo("#q-tgt", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7, ease }, 4.7);
+      tl.fromTo("#intro-source", { opacity: 0 }, { opacity: 1, duration: 0.6, ease }, 5.5);
+      tl.to(["#intro-quote", "#intro-source"], { opacity: 0, y: -24, duration: 0.4, ease: "power2.in" }, 9.3);
+
+      tl.fromTo("#title .brand", { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.7, ease }, 9.9);
+      tl.fromTo("#title .tagline", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease }, 10.2);
+      tl.to("#title", { opacity: 0, duration: 0.25 }, 13.15);
+
+      tl.set("#tour", { opacity: 0 }, 0);
+      tl.set("#tour", { opacity: 1 }, 13.4);
+      tl.fromTo("#tour .window", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.55, ease }, 13.5);
+      const tourStarts = [13.4, 17.0, 20.6];
+      tourStarts.forEach((start, i) => {
+        const n = i + 1;
+        tl.set(`#c${n}`, { opacity: 0 }, 0);
+        tl.fromTo(`#c${n}`, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease }, n === 1 ? start + 0.05 : start - 0.05);
+        if (n > 1) tl.fromTo(`#v${n}`, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.inOut" }, start - 0.3);
+        if (n < 3) tl.to(`#c${n}`, { opacity: 0, y: -16, duration: 0.2, ease: "power2.in" }, start + 3.6 - 0.25);
+      });
+      tl.to("#tour", { opacity: 0, duration: 0.25, ease: "power2.in" }, 23.95);
+
+      tl.set("#f4", { opacity: 0 }, 0);
+      tl.set("#f4", { opacity: 1 }, 24.2);
+      tl.fromTo("#f4 .caption", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.5, ease }, 24.25);
+      tl.to("#f4", { opacity: 0, duration: 0.25, ease: "power2.in" }, 31.15);
+
+      tl.fromTo("#d1", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.55, ease }, 24.62);
+      tl.set("#d2", { opacity: 0 }, 0);
+      tl.to("#d1", { opacity: 0, x: -80, duration: 0.35, ease: "power2.in" }, 27.75);
+      tl.fromTo("#d2", { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.5, ease }, 28.1);
+
+      tl.fromTo("#more-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease }, 31.5);
+      ["#t1", "#t2", "#t3", "#t4"].forEach((tile, i) => {
+        tl.fromTo(tile, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease }, 31.75 + i * 0.18);
+      });
+      tl.to("#more", { opacity: 0, duration: 0.25, ease: "power2.in" }, 35.45);
+
+      document.querySelectorAll("#flags .flag").forEach((flag) => {
+        const diagonal = Number(flag.dataset.d);
+        tl.fromTo(flag, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.6)" }, 35.8 + diagonal * 0.07);
+        tl.to(flag, { opacity: 0.1, duration: 0.35, ease: "power2.out" }, 36.7 + diagonal * 0.05);
+      });
+
+      tl.fromTo("#glow", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 36.9);
+      tl.fromTo("#outro .brand", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.6, ease }, 36.95);
+      tl.fromTo("#outro .url", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease }, 37.4);
+      tl.fromTo("#outro .small", { opacity: 0 }, { opacity: 1, duration: 0.6, ease }, 37.85);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

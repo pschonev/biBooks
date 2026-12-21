@@ -13,4 +13,4 @@ language = "de"
 
 [output]
 path = "../output/holmes_four.epub"
-layout = "vertical"
+layout = "alternating"

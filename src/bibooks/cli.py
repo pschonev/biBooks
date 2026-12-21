@@ -44,7 +44,7 @@ class Create:
         str, cappa.Arg(short="-o", long="--output", help="EPUB file to write.")
     ]
     layout: Annotated[Layout, cappa.Arg(long="--layout", help="Page layout.")] = (
-        "vertical"
+        "alternating"
     )
     src_lang: Annotated[
         str, cappa.Arg(long="--src-lang", help="Source language code.")

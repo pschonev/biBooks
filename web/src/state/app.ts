@@ -168,7 +168,7 @@ export function createInitialState(browserLanguage: string): AppState {
     source: createSide(""),
     target: createSide(normalizeLanguageCode(browserLanguage)),
     settings: {
-      layout: "vertical",
+      layout: "alternating",
       max_alignment_size: DEFAULT_MAX_SIZE,
       chapter_regex: null,
       stress: false,

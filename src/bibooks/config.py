@@ -3,7 +3,7 @@ from typing import Literal
 
 import msgspec
 
-from bibooks.domain import Layout
+from bibooks.domain import Layout, upgrade_layout
 
 # The model's training length; the browser reads it from the web manifest.
 MAX_TOKENS = 128
@@ -39,7 +39,7 @@ class OutputConfig(
     msgspec.Struct, frozen=True, forbid_unknown_fields=True, kw_only=True
 ):
     path: Path
-    layout: Layout = "vertical"
+    layout: Layout = "alternating"
     join_short_pairs: bool = False
     save_alignment_json: bool = False
 
@@ -72,9 +72,8 @@ def decode_path(type_: type, obj: object) -> Path:
 
 def load_config(path: Path) -> AppConfig:
     """Load a TOML config, resolving relative paths against the config file's directory."""
-    config = msgspec.toml.decode(
-        path.read_bytes(), type=AppConfig, dec_hook=decode_path
-    )
+    raw = upgrade_layout(msgspec.toml.decode(path.read_bytes()), "output")
+    config = msgspec.convert(raw, AppConfig, dec_hook=decode_path)
     base = path.resolve().parent
     cover = config.book.cover
     return msgspec.structs.replace(

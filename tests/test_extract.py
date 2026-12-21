@@ -174,7 +174,7 @@ def test_epub_round_trip(tmp_path: Path) -> None:
     files = render_epub(
         [Chapter("Chapter One", pairs)],
         BookMeta("Title", "Author", "en", "de"),
-        "vertical",
+        "alternating",
         MODIFIED,
     )
     path = tmp_path / "book.epub"

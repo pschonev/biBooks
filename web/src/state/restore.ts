@@ -2,6 +2,7 @@ import type { SideData } from "./app";
 import type { CoverChoice, DetailsEdits } from "./details";
 import { type History, createHistory } from "./history";
 import type {
+  Layout,
   ProjectFile,
   ProjectMetadata,
   ProjectPair,
@@ -65,12 +66,17 @@ function restoreCover(metadata: ProjectMetadata): CoverChoice {
   };
 }
 
+function restoreLayout(layout: string): Layout {
+  return layout === "side-by-side" ? "side-by-side" : "alternating";
+}
+
 export function restoreProject(project: ProjectFile): RestoredProject {
   return {
     source: restoreSide(project.source),
     target: restoreSide(project.target),
     settings: {
       ...project.settings,
+      layout: restoreLayout(project.settings.layout),
       stress: project.settings.stress ?? false,
       join_short_pairs: project.settings.join_short_pairs ?? false,
     },

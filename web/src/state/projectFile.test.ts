@@ -220,6 +220,13 @@ describe("project file", () => {
     expect(restored.cover).toEqual({ kind: "file", image: { mediaType: "image/png", base64: "AAAA" } });
   });
 
+  it("restores the legacy layout name vertical as alternating", () => {
+    const file = toProjectFile(aligned());
+    const legacy = { ...file, settings: { ...file.settings, layout: "vertical" } };
+    const restored = restoreProject(legacy as unknown as typeof file);
+    expect(restored.settings.layout).toBe("alternating");
+  });
+
   it("round-trips deleted lines and defaults them for older files", () => {
     let state = aligned();
     const deleted = deleteSentences(state.source.history.present, [1, 2]);

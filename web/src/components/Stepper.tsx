@@ -10,7 +10,7 @@ import { FOCUS } from "./ui";
 export const STEP_LABELS: Record<StepId, string> = {
   texts: "Texts",
   cleanup: "Clean up",
-  align: "Align",
+  align: "Match",
   review: "Review",
   details: "Book details",
   download: "Download",

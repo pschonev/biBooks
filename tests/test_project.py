@@ -333,6 +333,13 @@ def test_build_project_stress_setting_in_file_requires_russian_source(
     assert exit_info.value.code == 1
 
 
+def test_legacy_vertical_layout_loads_as_alternating() -> None:
+    data = msgspec.json.decode(dump_project(make_project()))
+    data["settings"]["layout"] = "vertical"
+    loaded = load_project(msgspec.json.encode(data))
+    assert loaded.settings.layout == "alternating"
+
+
 def test_project_without_stress_setting_loads_with_default() -> None:
     data = msgspec.json.decode(dump_project(make_project()))
     del data["settings"]["stress"]
