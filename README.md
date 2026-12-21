@@ -1,4 +1,11 @@
-# biBooks
+<h1>
+  <a href="https://pschonev.github.io/biBooks/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+      <img src="docs/logo/logo-light.svg" alt="biBooks" height="64">
+    </picture>
+  </a>
+</h1>
 
 Turn two editions of the same book, the original and a published translation, into one bilingual e-book for language learning. biBooks matches them sentence by sentence and writes an EPUB for Kindle, Kobo, Tolino or any other e-reader.
 

@@ -60,9 +60,18 @@
         padding: 0 160px;
       }
       .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.22em;
         font-size: 150px;
         font-weight: 600;
         letter-spacing: -0.03em;
+        color: var(--ink);
+      }
+      .brand .mark {
+        height: 0.92em;
+        width: auto;
+        flex: none;
       }
       .tagline {
         font-size: 58px;
@@ -253,7 +262,7 @@
           <p class="source" id="intro-source">Cervantes · Don Quijote</p>
         </div>
         <div id="title" class="clip card" data-start="9.8" data-duration="3.6">
-          <h1 class="brand">biBooks</h1>
+          <h1 class="brand"><svg class="mark" viewBox="0 0 64 88" aria-hidden="true"><rect x="3.25" y="3.25" width="57.5" height="81.5" rx="13" fill="none" stroke="currentColor" stroke-width="6.5"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M15 24 H49"/><path d="M15 35 H41" opacity="0.45"/><path d="M15 51 H49"/><path d="M15 62 H37" opacity="0.45"/></g></svg><span>biBooks</span></h1>
           <p class="tagline">Two editions of a book<span class="arrow">→</span>one bilingual book</p>
         </div>
 
@@ -382,7 +391,7 @@
 
         <div id="outro" class="clip card outro" data-layout-allow-overlap data-start="36.8" data-duration="4.2">
           <div class="glow" id="glow" data-layout-ignore></div>
-          <h1 class="brand">biBooks</h1>
+          <h1 class="brand"><svg class="mark" viewBox="0 0 64 88" aria-hidden="true"><rect x="3.25" y="3.25" width="57.5" height="81.5" rx="13" fill="none" stroke="currentColor" stroke-width="6.5"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M15 24 H49"/><path d="M15 35 H41" opacity="0.45"/><path d="M15 51 H49"/><path d="M15 62 H37" opacity="0.45"/></g></svg><span>biBooks</span></h1>
           <p class="url">pschonev.github.io/biBooks</p>
           <p class="small">Free · Open source · Runs in your browser</p>
         </div>

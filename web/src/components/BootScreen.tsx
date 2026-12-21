@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import type { Progress } from "../engine/protocol";
 import { friendlyError } from "../state/errors";
+import { LogoMark } from "./Logo";
 import { ProgressBar } from "./ProgressBar";
 import { BUTTON_PRIMARY } from "./ui";
 
@@ -13,7 +14,10 @@ interface BootScreenProps {
 export function BootScreen({ progress, error, onRetry }: BootScreenProps) {
   return (
     <div className="flex min-h-[70dvh] flex-col items-center justify-center gap-6 p-6">
-      <h1 className="text-3xl font-semibold tracking-tight">biBooks</h1>
+      <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+        <LogoMark className="h-[1.35em] w-auto" />
+        biBooks
+      </h1>
       <div className="w-full max-w-md space-y-4">
         {error === null ? (
           <>

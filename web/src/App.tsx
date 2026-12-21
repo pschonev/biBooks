@@ -1,6 +1,7 @@
 import { useEffect, useReducer } from "react";
 import { AlignStep } from "./components/AlignStep";
 import { BootScreen } from "./components/BootScreen";
+import { LogoMark } from "./components/Logo";
 import { CleanupStep } from "./components/CleanupStep";
 import { DetailsStep } from "./components/DetailsStep";
 import { DownloadStep } from "./components/DownloadStep";
@@ -74,7 +75,10 @@ export default function App() {
     <Screen wide={state.step === "details"}>
       <header className="mb-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xl font-semibold tracking-tight">biBooks</p>
+          <p className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <LogoMark className="h-[1.35em] w-auto" />
+            biBooks
+          </p>
           <ThemeToggle />
         </div>
         <Stepper
