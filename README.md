@@ -4,7 +4,12 @@ Turn two editions of the same book, the original and a published translation, in
 
 **[Open the web app](https://pschonev.github.io/biBooks/)**: free, open source, nothing to install. Everything runs in your browser, so your books are never uploaded.
 
-<!-- Trailer: upload promo/renders/trailer.mp4 to a GitHub issue or PR comment and put the user-attachments URL on its own line here. -->
+
+
+https://github.com/user-attachments/assets/e678338e-118b-48fc-b61d-c10a2c70e6f1
+
+<p align="center"><sub>biBooks in 40 seconds: add two editions of a book, match them sentence by sentence, check the pairs, read.</sub></p>
+
 
 <!-- Kindle photos: add docs/images/kindle-1.jpg and docs/images/kindle-2.jpg, then uncomment.
 <p>
