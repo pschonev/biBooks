@@ -2,22 +2,52 @@
 
 Ideas evaluated for feasibility but not scheduled. Each entry says what it would take and what could go wrong.
 
+## Bring your own LLM (BYOK)
+
+One optional connection, several uses. The user enters a base URL, API key and model in the browser. Requests go straight from the browser to that endpoint and never through a biBooks server. Nothing is enabled until a connection is set up.
+
+- **Connection:** an OpenAI-compatible chat endpoint covers most providers and local servers (Ollama, LM Studio, llama.cpp). Settings need a "test connection" button, because browser access (CORS) depends on the provider: Anthropic allows it with an explicit opt-in header, and local servers need CORS enabled. The key stays in the browser, in session memory by default, with an opt-in "remember on this device".
+- **Cost before running:** every job shows an estimate first (tokens, and a cost figure when the user enters the model's price), plus a progress bar and a way to cancel. Jobs work in small batches, so a failure loses one batch, not the book.
+- **Uses, in order of value:**
+  1. **Only one book (machine translation):** see below.
+  2. **Alignment repair:** see the next section.
+  3. **Commentary editions:** see further down.
+
+### Only one book: generated translation
+
+For readers who have the original but no published translation. This is what commercial services such as DuoText sell (upload one book, get it back with a machine translation, paid per page or by subscription).
+
+- **Approach:** after Clean up, translate the reading side paragraph by paragraph, with a few paragraphs of context per request and a short glossary of names kept across the book, so names and terms stay consistent. Each translated paragraph becomes the other side of its pair, so no matching is needed: pairs are 1:1 by construction, and Review, Book details and every layout work unchanged. The project file stores the translation, so it is paid for once.
+- **No-key options:** a local model through Ollama is free but slow on a laptop. Chrome's built-in on-device Translator API needs no key or download beyond the browser's own language packs, but it works only in Chrome and its quality is closer to classic machine translation. In-browser translation models (NLLB or Opus-MT through transformers.js) also work offline, but they are hundreds of MB and weaker on literary text.
+- **Size:** a novel is roughly 100-150 k words, about 0.3-0.5 M tokens in and the same out. That costs little on small models and is noticeably more on top models. The estimate makes this visible before starting.
+- **Honesty:** generated translations get a visible label in the app and in the EPUB ("Machine translation, not a published translation"), and the translation side stays editable in Review.
+- **Risks:** uneven quality on literary style, idioms and dialogue. Provider terms and rate limits vary. Copyright is the user's responsibility, as with the two-book mode.
+- **Effort:** medium. It reuses the BYOK connection, the pair model and all later steps. The new parts are the batch runner, the glossary and the cost estimate.
+
 ## LLM-assisted alignment repair
 
-Optional, bring your own API key (base URL + key, entered in the browser, never sent to a biBooks server).
+Uses the BYOK connection above.
 
 - **Approach:** send only flagged windows (low score, unmatched runs, chapter boundaries) to the user's LLM endpoint with numbered sentences from both sides. Ask for a JSON list of groups (`source` and `target` index lists). Validate it in Python (ordered, contiguous, every sentence covered once) and show it as an accept/reject suggestion in the alignment editor. A "decision model" fits the same slot: choose between the vecalign and LLM groupings.
 - **Why not full-book alignment:** vecalign already reaches 0-4% unmatched on real books. A whole novel is roughly 0.3-0.5 M input tokens, slower and more expensive than repairing about 5-10% of windows.
-- **Risks:** browser access (CORS) depends on the provider (Anthropic allows direct browser access with an explicit opt-in; local servers need CORS enabled), so the settings need a "test connection" button. A hand-checked gold alignment set is needed before any automatic decision model.
+- **Risks:** a hand-checked gold alignment set is needed before any automatic decision model.
 - **Effort:** medium, after the M2 alignment editor exists.
 
 ## Commentary editions
 
 A second column with explanatory notes instead of a translation, for historical or older texts.
 
-- **Approach:** one input text. A manual mode (write or paste notes per paragraph) works on its own. An LLM mode (same bring-your-own-key connection as above) drafts notes for passages the user selects. Rendering reuses the existing pair layouts.
+- **Approach:** one input text. A manual mode (write or paste notes per paragraph) works on its own. An LLM mode (the BYOK connection above) drafts notes for passages the user selects. Rendering reuses the existing pair layouts.
 - **Risks:** factual errors in historical context. Generated notes need a visible "AI-generated" label and per-note editing. Cost scales with how much is annotated, so annotate selected passages, not every sentence.
 - **Effort:** medium once the LLM connection exists; the manual mode is small.
+
+## Adding and moving lines, notes
+
+Clean up can delete, edit, merge, restore and mark chapters, but not add or reorder text.
+
+- **Insert a line (useful, small):** type a missing sentence after the selected line, for example one the extraction lost or the translation left out. Keeps the matching like a restore: the new line joins its neighbours' pair or becomes its own unmatched pair.
+- **Move lines (niche, medium):** for editions that order things differently (an epigraph before or after the chapter title, footnotes extracted inline, a paragraph the translator moved). Reordering one side breaks the matching's reading order, so after matching it would count as delete + insert and leave unmatched pairs to fix in Review. Most such cases are already handled by deleting the stray lines or fixing pairs in Review. Build it only if real books show the need.
+- **Notes (useful, after tap-to-reveal):** attach them to pairs in Review, not to lines in Clean up, because lines get merged, split and re-matched. Render them as EPUB popup footnotes, the same mechanism as tap-to-reveal translations. Stored per pair in the project file, which is also the manual mode of commentary editions.
 
 ## Collapsible or tap-to-reveal translations
 
