@@ -1,0 +1,16 @@
+[book]
+title = "Le tour du monde en quatre-vingts jours"
+author = "Jules Verne"
+chapter_regex = "[IVX]+$"
+
+[source]
+path = "../books/verne/verne_fr.txt"
+language = "fr"
+
+[target]
+path = "../books/verne/verne_en.txt"
+language = "en"
+
+[output]
+path = "../output/verne.epub"
+layout = "alternating"

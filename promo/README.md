@@ -8,7 +8,7 @@ Source of the biBooks trailer, made with [HyperFrames](https://github.com/heygen
    ```bash
    npm install
    node scripts/record.mjs verne texts/verne_fr.txt texts/verne_en.txt "Le tour du monde en quatre-vingts jours" "Jules Verne" 0
-   MATCH_ONLY=1 node scripts/record.mjs verne-long texts/verne_long_fr.txt texts/verne_long_en.txt "Le tour du monde en quatre-vingts jours" "Jules Verne" 0
+   MATCH_ONLY=1 node scripts/record.mjs verne-long ../books/verne/verne_fr.txt ../books/verne/verne_en.txt "Le tour du monde en quatre-vingts jours" "Jules Verne" 0
    ```
 
    Each run writes `out/clips/<name>.webm` and `<name>.json` with the time of every step. The recording shows a cursor dot. `verne-long` (chapters 1-3) only records matching, so the progress bar visibly runs through its stages; the short excerpt keeps a clean "Looks good" review.
@@ -25,7 +25,7 @@ Source of the biBooks trailer, made with [HyperFrames](https://github.com/heygen
    The Read slide uses no clip: the recording also saves both book previews (`out/clips/verne-preview-*.html`), whose body is pasted into the two e-reader pages in `index.html`.
 4. Check and render: `npm run check`, then `npx hyperframes render -q delivery -o renders/trailer.mp4`.
 
-`texts/` holds short excerpts of the public-domain samples in `../books/`, with one clean chapter title per side.
+`texts/` holds the short excerpt used for the first recording, with one clean chapter title per side. `../books/verne/` holds chapters 1-3 used for the matching clip (Verne in French and George Makepeace Towle's English translation, both public domain).
 
 ## Assets
 

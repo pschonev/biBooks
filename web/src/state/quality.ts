@@ -136,7 +136,7 @@ export function verdictText(verdict: Verdict): string {
 
 export function verdictAdvice(verdict: Verdict): string {
   if (verdict === "good") {
-    return "The two texts line up well. You can still skim the spots below.";
+    return "The two texts line up well. The spots to check are folded away below if you want to look.";
   }
   if (verdict === "check") {
     return "Most of the book lines up, but a few places need a quick look. Fixing them is optional.";

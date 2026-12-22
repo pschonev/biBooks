@@ -105,7 +105,7 @@ def test_malformed_toml_is_a_decode_error(tmp_path: Path) -> None:
         load_config(write_config(tmp_path, "[book\n"))
 
 
-@pytest.mark.parametrize("name", ["holmes_four", "hero"])
+@pytest.mark.parametrize("name", ["verne"])
 def test_shipped_configs_load(name: str) -> None:
     config = load_config(REPO_ROOT / "configs" / f"{name}.toml")
     assert config.source.path.exists()

@@ -80,8 +80,9 @@ function Summary({
     <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-900">
       {heading !== "" && <p className="font-medium">{heading}</p>}
       <p className={MUTED}>
-        {lines.toLocaleString()} sentences, {chapters.toLocaleString()}{" "}
-        {chapters === 1 ? "chapter" : "chapters"} found
+        {lines.toLocaleString()} sentences
+        {chapters > 0 &&
+          `, ${chapters.toLocaleString()} ${chapters === 1 ? "chapter" : "chapters"} found`}
       </p>
       <CleaningNote side={side} onToggle={onToggleCleaning} />
     </div>

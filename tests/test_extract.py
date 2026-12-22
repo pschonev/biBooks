@@ -24,7 +24,7 @@ from bibooks.extract import (
 )
 from bibooks.extract.text import is_punctuation_only, mend_sentences, split_paragraph
 
-GERMAN_BOOK = Path(__file__).parent.parent / "books" / "hero" / "DE_hero.txt"
+FRENCH_BOOK = Path(__file__).parent.parent / "books" / "verne" / "verne_fr.txt"
 EXCERPT_LINES = 200
 MODIFIED = datetime(2025, 1, 1, tzinfo=UTC)
 START = "*** START OF THE PROJECT GUTENBERG EBOOK TEST ***"
@@ -112,13 +112,13 @@ def test_punctuation_only_pieces_join_their_neighbours() -> None:
     assert mend_sentences(["»", "Yes."]) == ["»Yes."]
 
 
-@pytest.mark.skipif(not GERMAN_BOOK.exists(), reason="sample book is not available")
-def test_german_excerpt_has_no_stray_quote_sentences() -> None:
-    lines = [ln for ln in GERMAN_BOOK.read_text("utf-8").splitlines() if ln.strip()]
-    sentences = sentences_from_paragraphs(lines[:EXCERPT_LINES], "de")
+@pytest.mark.skipif(not FRENCH_BOOK.exists(), reason="sample book is not available")
+def test_french_excerpt_has_no_stray_quote_sentences() -> None:
+    lines = [ln for ln in FRENCH_BOOK.read_text("utf-8").splitlines() if ln.strip()]
+    sentences = sentences_from_paragraphs(lines[:EXCERPT_LINES], "fr")
     assert sentences
     assert not [s for s in sentences if is_punctuation_only(s)]
-    assert not [s for s in sentences if s.startswith("«")]
+    assert not [s for s in sentences if s.startswith("»")]
 
 
 def test_hard_wrapped_blocks_become_single_paragraphs() -> None:

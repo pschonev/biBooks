@@ -261,25 +261,31 @@ def test_create_from_epubs_trims_splits_chapters_and_fills_metadata(
 def test_create_end_to_end_with_onnx_model(
     runner: CommandRunner[Bibooks], tmp_path: Path
 ) -> None:
-    books = REPO_ROOT / "books" / "holmes_four"
-    for suffix in ("en", "de"):
-        lines = (
-            (books / f"holmes_four_st.{suffix}")
+    books = REPO_ROOT / "books" / "verne"
+    for suffix in ("fr", "en"):
+        lines = [
+            line
+            for line in (books / f"verne_{suffix}.txt")
             .read_text(encoding="utf-8")
             .splitlines()
-        )
+            if line.strip()
+        ]
         (tmp_path / f"book.{suffix}.txt").write_text(
             "\n".join(lines[:SAMPLE_LINES]), encoding="utf-8"
         )
     output = tmp_path / "book.epub"
     runner.invoke(
         "create",
+        str(tmp_path / "book.fr.txt"),
         str(tmp_path / "book.en.txt"),
-        str(tmp_path / "book.de.txt"),
         "-o",
         str(output),
+        "--src-lang",
+        "fr",
+        "--tgt-lang",
+        "en",
         "--chapter-regex",
-        "CHAPTER .{1,4} .*",
+        "[IVX]+$",
         "--save-alignment-json",
     )
     with zipfile.ZipFile(output) as archive:

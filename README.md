@@ -28,12 +28,12 @@ https://github.com/user-attachments/assets/e678338e-118b-48fc-b61d-c10a2c70e6f1
 ## What it does
 
 - **Real translations, not machine translation.** You bring both editions, for example Lermontov in Russian and a published German translation, and biBooks pairs each passage with its translation. 1:1, 1:n and n:1 matches and omissions are handled.
-- **Whole e-books in, one e-book out.** EPUB, plain text or pasted text. Project Gutenberg boilerplate, tables of contents and front matter are removed; chapters, title, author and cover are taken from the EPUB.
+- **Whole e-books in, one e-book out.** EPUB, plain text or pasted text. License text, tables of contents and front matter are removed; chapters, title, author and cover are taken from the EPUB.
 - **You stay in control.** Clean up both texts, review every match with the weak spots highlighted, fix pairs by hand, and set chapters on both sides so headings show both titles.
 - **Made for e-readers.** Each passage followed by its translation, or side by side on larger screens. No fonts or scripts in the book, so it works on e-ink. Optional Russian stress marks.
 - **Private and free.** The web app runs entirely in your browser (Pyodide, WebAssembly). There is also a command-line tool. MIT licensed.
 
-You need both editions of the book. biBooks is meant for books you own or that are in the public domain, such as those on [Project Gutenberg](https://www.gutenberg.org/).
+You need both editions of the book. biBooks is meant for books you own or that are in the public domain. A translation has its own copyright, separate from the original, so check both.
 
 ### Reading the result
 
@@ -122,25 +122,25 @@ Loading validates the alignment: every sentence of both sides is in exactly one 
 Describe the book in a TOML file and build it:
 
 ```bash
-bibooks build configs/holmes_four.toml
+bibooks build configs/verne.toml
 ```
 
 ```toml
 [book]
-title = "The Sign of the Four"
-author = "Arthur Conan Doyle"
-chapter_regex = "CHAPTER .{1,4} .*"
+title = "Le tour du monde en quatre-vingts jours"
+author = "Jules Verne"
+chapter_regex = "[IVX]+$"
 
 [source]
-path = "../books/holmes_four/holmes_four_st.en"
-language = "en"
+path = "../books/verne/verne_fr.txt"
+language = "fr"
 
 [target]
-path = "../books/holmes_four/holmes_four_st.de"
-language = "de"
+path = "../books/verne/verne_en.txt"
+language = "en"
 
 [output]
-path = "../output/holmes_four.epub"
+path = "../output/verne.epub"
 layout = "alternating"
 ```
 

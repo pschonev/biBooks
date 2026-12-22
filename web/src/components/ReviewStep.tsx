@@ -15,7 +15,7 @@ import {
   sideSentences,
 } from "../state/app";
 import { focusLost } from "../state/keyboard";
-import { certaintyOf, summarize } from "../state/quality";
+import { certaintyOf, summarize, verdictOf } from "../state/quality";
 import {
   describeSpot,
   findSpots,
@@ -117,6 +117,7 @@ export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
       <QualityCard report={report} />
       <SpotsPanel
         spots={spots}
+        defaultCollapsed={verdictOf(report) === "good"}
         activeSpot={marked}
         onlySpots={onlySpots}
         onOnlySpots={setOnlySpots}

@@ -45,21 +45,6 @@ function JobBar({ label, fraction }: { label: string; fraction: number }) {
   return <ProgressBar label={label} fraction={peak.current} />;
 }
 
-function summary(
-  engine: Engine,
-  jobs: Jobs,
-  speed: SpeedResult | null,
-  device: Device,
-  achieved: AchievedRate | null,
-) {
-  const parts = [
-    `Reading engine: ${runtimeText(engine.ready, engine.error, engine.progress).toLowerCase()}`,
-    `Language model: ${isModelReady(engine.status) ? "ready" : "not downloaded"}`,
-    `Speed: ${speedText(jobs.job, speed, device, achieved).toLowerCase()}`,
-  ];
-  return parts.join(" · ");
-}
-
 export function EnginePanel({
   engine,
   jobs,
@@ -68,11 +53,7 @@ export function EnginePanel({
   achieved,
   expanded,
 }: EnginePanelProps) {
-  if (!expanded) {
-    return (
-      <p className={`text-xs ${MUTED}`}>{summary(engine, jobs, speed, device, achieved)}</p>
-    );
-  }
+  if (!expanded) return null;
   const busy = jobs.job !== "idle";
   const modelReady = isModelReady(engine.status);
   const progress = engine.progress;

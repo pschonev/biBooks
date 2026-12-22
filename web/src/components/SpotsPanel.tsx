@@ -1,9 +1,11 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
 import { type Spot, describeSpot } from "../state/spots";
 import { BUTTON_SMALL, CARD, FOCUS, MUTED } from "./ui";
 
 interface SpotsPanelProps {
   spots: readonly Spot[];
+  defaultCollapsed: boolean;
   activeSpot: Spot | null;
   onlySpots: boolean;
   onOnlySpots: (value: boolean) => void;
@@ -13,12 +15,14 @@ interface SpotsPanelProps {
 
 export function SpotsPanel({
   spots,
+  defaultCollapsed,
   activeSpot,
   onlySpots,
   onOnlySpots,
   onGo,
   onStep,
 }: SpotsPanelProps) {
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   return (
     <section aria-labelledby="spots-title" className={`${CARD} space-y-3`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -26,28 +30,40 @@ export function SpotsPanel({
           Spots to check{" "}
           <span className={`font-normal ${MUTED}`}>({spots.length.toLocaleString()})</span>
         </h2>
-        <div className="flex flex-wrap gap-1.5">
+        {collapsed && (
           <button
             type="button"
-            disabled={spots.length === 0}
-            onClick={() => onStep(-1)}
+            aria-expanded={false}
+            onClick={() => setCollapsed(false)}
             className={BUTTON_SMALL}
           >
-            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            Previous spot
+            Show
           </button>
-          <button
-            type="button"
-            disabled={spots.length === 0}
-            onClick={() => onStep(1)}
-            className={BUTTON_SMALL}
-          >
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            Next spot
-          </button>
-        </div>
+        )}
+        {!collapsed && (
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              disabled={spots.length === 0}
+              onClick={() => onStep(-1)}
+              className={BUTTON_SMALL}
+            >
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              Previous spot
+            </button>
+            <button
+              type="button"
+              disabled={spots.length === 0}
+              onClick={() => onStep(1)}
+              className={BUTTON_SMALL}
+            >
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              Next spot
+            </button>
+          </div>
+        )}
       </div>
-      {spots.length === 0 ? (
+      {collapsed ? null : spots.length === 0 ? (
         <p className={`text-sm ${MUTED}`}>Nothing looks suspicious.</p>
       ) : (
         <ul className="max-h-40 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
@@ -69,15 +85,17 @@ export function SpotsPanel({
           ))}
         </ul>
       )}
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={onlySpots}
-          onChange={(event) => onOnlySpots(event.target.checked)}
-          className={`h-4 w-4 rounded ${FOCUS}`}
-        />
-        Show only spots to check
-      </label>
+      {!collapsed && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={onlySpots}
+            onChange={(event) => onOnlySpots(event.target.checked)}
+            className={`h-4 w-4 rounded ${FOCUS}`}
+          />
+          Show only spots to check
+        </label>
+      )}
     </section>
   );
 }
