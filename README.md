@@ -13,7 +13,9 @@ Turn two editions of the same book, the original and a published translation, in
 
 
 
-https://github.com/user-attachments/assets/e678338e-118b-48fc-b61d-c10a2c70e6f1
+https://github.com/user-attachments/assets/412d0942-ff2b-4ef0-a65e-50bdda42f1f4
+
+
 
 <p align="center"><sub>biBooks in 40 seconds: add two editions of a book, match them sentence by sentence, check the pairs, read.</sub></p>
 
