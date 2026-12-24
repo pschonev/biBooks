@@ -245,6 +245,28 @@ def test_extract_book_returns_sentences_and_metadata(
     assert extracted.removed_sentences == 0
 
 
+def test_extract_book_reports_heading_lines_of_automatic_chapters(
+    tmp_path: Path, epub_kit: EpubKit
+) -> None:
+    path = epub_kit.make_epub(
+        tmp_path / "book.epub",
+        {
+            "body.xhtml": epub_kit.page(
+                """
+                <h2>One</h2><p>Body one. Body two.</p>
+                <h2>Two</h2><p>Body three. Body four.</p>
+                """
+            )
+        },
+    )
+    extracted = web.extract_book(str(path), "en")
+    assert extracted.sentences == ["Body one.", "Body two.", "Body three.", "Body four."]
+    assert [(c.sentence_index, c.title, c.lines) for c in extracted.chapter_starts] == [
+        (0, "One", ["One"]),
+        (2, "Two", ["Two"]),
+    ]
+
+
 def test_extract_book_flags_gutenberg_epubs(tmp_path: Path, epub_kit: EpubKit) -> None:
     path = epub_kit.make_epub(
         tmp_path / "book.epub",

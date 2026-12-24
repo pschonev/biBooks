@@ -7,23 +7,29 @@ Source of the biBooks trailer, made with [HyperFrames](https://github.com/heygen
 
    ```bash
    npm install
-   node scripts/record.mjs verne texts/verne_fr.txt texts/verne_en.txt "Le tour du monde en quatre-vingts jours" "Jules Verne" 0
-   MATCH_ONLY=1 node scripts/record.mjs verne-long ../books/verne/verne_fr.txt ../books/verne/verne_en.txt "Le tour du monde en quatre-vingts jours" "Jules Verne" 0
+   CLEAN_LINE="Illustration" SPOT=1 ZOOM=2 VIEW_W=800 VIEW_H=780 node scripts/record.mjs quijote out/quijote3/don_quijote_es.epub out/quijote3/don_quixote_en.epub "Don Quijote de la Mancha" "Miguel de Cervantes" 0
    ```
 
-   Each run writes `out/clips/<name>.webm` and `<name>.json` with the time of every step. The recording shows a cursor dot. `verne-long` (chapters 1-3) only records matching, so the progress bar visibly runs through its stages; the short excerpt keeps a clean "Looks good" review.
-3. Cut the clips into `assets/clips/` with ffmpeg. The JSON marks drift from the video, so find the page changes in the video itself: `ffmpeg -i out/clips/verne.webm -vf "crop=1600:900:0:0,scale=320:-1,select='gt(scene,0.02)',metadata=print:file=-" -an -f null -`. Filter: `crop=1600:900:0:0,setpts=PTS/<speed>,fps=30,scale=1920:1080:flags=lanczos`. Last cut:
+   `out/quijote3/` holds two small EPUBs with chapters 1-3 of Don Quijote (Gutenberg #2000 Spanish, #996 Ormsby's English). The English one has an "[Illustration: …]" caption line at the start of chapter 1 for the Clean up step to delete. The recording drags both files onto the drop zones and shows an arrow cursor. `ZOOM=2` renders the 800x780 app at double resolution so the clips can be cropped close and stay sharp. `CLEAN_LINE` is the line deleted in Clean up. `SPOT=1` approves the second flagged pair, a real sentence pair rather than the chapter heading.
 
-   | Clip | Source | From–to (s) | Speed | Length |
+   Each run writes `out/clips/<name>.webm` and `<name>.json` with the time of every step. Cursor moves are eased and take 0.45-0.9 s depending on distance, so they stay smooth after speed-up. `verne-long` (chapters 1-3) only records matching, so the progress bar visibly runs through its stages; the short excerpt keeps a clean "Looks good" review.
+3. Cut the clips into `assets/clips/` with ffmpeg. The JSON marks drift from the video, so find the page changes in the video itself: `ffmpeg -i out/clips/verne.webm -vf "crop=1600:900:0:0,scale=320:-1,select='gt(scene,0.02)',metadata=print:file=-" -an -f null -`. Filter: `crop=1600:900:0:0,setpts=PTS/<speed>,fps=30,scale=1920:1080:flags=lanczos`. Last cut (from `out/clips/quijote-smooth.webm`; for frame-exact ends use `trim=start=..:end=..,setpts=(PTS-STARTPTS)/<speed>` instead of `-ss/-to`):
+
+   | Clip | Crop (w:h:x:y in 1600x1560) | From–to (s) | Speed | Length |
    |---|---|---|---|---|
-   | upload.mp4 | verne | 3.8–8.2 | 1.128 | 3.9 s |
-   | matching.mp4 | verne-long | 14.9–46.9 | 7.619 | 4.2 s |
-   | review.mp4 | verne | 20.9–26.3 | 1.385 | 3.9 s |
+   | upload.mp4 | 1470:1039:65:500 | 3.5–8.3 | 1.4545 | 3.3 s |
+   | cleanup.mp4 | 1408:995:96:0 | 11.7–15.3 | 1.0 | 3.6 s |
+   | matching.mp4 | 1408:995:96:205 | 20.3–34.76, then hold 0.4 s | 4.5175 | 3.6 s |
+   | review.mp4 | 1408:995:96:120 | 44.3–47.3, then hold 0.3 s | 1.0 | 3.3 s |
 
-   Add, Match and Review share one window (`#tour`) and crossfade, so each clip is one 3.6 s beat plus 0.3 s per neighbour. All three use the same framing (the whole app column, `scale(0.785)`). End every clip before the next step's page appears.
+   Filter: `crop=<w>:<h>:<x>:<y>,setpts=PTS/<speed>,fps=30,scale=1104:780:flags=lanczos`. Each clip is the window's exact size (1104x780), so it is shown unscaled.
+
+   Add, Match and Review share one window (`#tour`) and crossfade, so each clip is one 3 s beat plus 0.3 s per neighbour. All three use the same framing (the whole app column, `scale(0.785)`). End every clip before the next step's page appears.
+
+   The opening e-reader page is the body of a real CLI build of the first Don Quijote paragraphs (`out/quijote/`, Gutenberg #2000 Spanish and #996 Ormsby's English, both public domain), pasted into `#book-page`.
 
    The Read slide uses no clip: the recording also saves both book previews (`out/clips/verne-preview-*.html`), whose body is pasted into the two e-reader pages in `index.html`.
-4. Check and render: `npm run check`, then `npx hyperframes render -q delivery -o renders/trailer.mp4`.
+4. Check and render: `npm run check`, then `npx hyperframes render -q delivery -o renders/trailer.mp4`. The delivery render is close to GitHub's 10 MB attachment limit, so compress it: `ffmpeg -i renders/trailer.mp4 -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -movflags +faststart -an renders/trailer-small.mp4` (about 4 MB, visually identical).
 
 `texts/` holds the short excerpt used for the first recording, with one clean chapter title per side. `../books/verne/` holds chapters 1-3 used for the matching clip (Verne in French and George Makepeace Towle's English translation, both public domain).
 

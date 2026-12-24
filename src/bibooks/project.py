@@ -243,7 +243,10 @@ def target_chapter_starts(project: ProjectFile) -> tuple[ChapterStart, ...]:
 
 
 def chapter_starts(side: ProjectSide) -> tuple[ChapterStart, ...]:
-    return tuple(ChapterStart(c.sentence_index, c.title) for c in side.chapter_starts)
+    return tuple(
+        ChapterStart(c.sentence_index, c.title, tuple(c.lines))
+        for c in side.chapter_starts
+    )
 
 
 def decode_cover(media_type: str | None, data_base64: str | None) -> Cover | None:

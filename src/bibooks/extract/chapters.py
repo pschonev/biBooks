@@ -1,7 +1,7 @@
 import re
 from bisect import bisect_left
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from bibooks.domain import ChapterStart, ExtractedText
 from bibooks.extract.text import (
@@ -158,20 +158,14 @@ def sentence_index(flow: Flow, paragraph_index: int) -> int | None:
 def drop_front_matter(
     items: list[tuple[int, str]], flow: Flow
 ) -> list[tuple[int, str]]:
-    """Drop entries before the first body paragraph, except the last if it is adjacent to the body or chapter-shaped.
-
-    The first surviving chapter then also owns the front matter, so it starts at sentence 0.
-    """
+    """Drop entries before the first body paragraph, except the last if it is adjacent to the body or chapter-shaped."""
     if flow.body_start is None:
         return items
     front = [item for item in items if item[0] < flow.body_start]
     body = items[len(front) :]
-    kept = body
     if front and keeps_last_front_entry(front[-1], body, flow):
-        kept = [front[-1], *body]
-    if not kept:
-        return kept
-    return [(0, kept[0][1]), *kept[1:]]
+        return [front[-1], *body]
+    return body
 
 
 def keeps_last_front_entry(
@@ -185,8 +179,32 @@ def keeps_last_front_entry(
     return shaped >= len(body) * MIN_SHAPED_SHARE
 
 
-def chapter_starts(entries: Sequence[RawEntry], flow: Flow) -> tuple[ChapterStart, ...]:
-    """Chapter starts of the entries inside the trimmed book, one per sentence index."""
+def heading_length(
+    paragraphs: Sequence[Paragraph], flow: Flow, index: int, limit: int
+) -> int:
+    """Sentences of the heading paragraphs starting at sentence `index`, none if they would be the whole chapter up to `limit`."""
+    pos = end = bisect_left(flow.sentence_starts, index)
+    while (
+        end < len(flow.kept)
+        and paragraphs[flow.kept[end]].heading
+        and flow.sentence_starts[end + 1] <= limit
+    ):
+        end += 1
+    length = flow.sentence_starts[end] - flow.sentence_starts[pos]
+    return 0 if index + length == limit else length
+
+
+def chapter_starts(
+    entries: Sequence[RawEntry],
+    paragraphs: Sequence[Paragraph],
+    sentences: Sequence[str],
+    flow: Flow,
+) -> tuple[list[str], tuple[ChapterStart, ...]]:
+    """Sentences without the heading lines that open chapters, and one chapter start per sentence index.
+
+    Each start points at the first sentence after its heading lines, which it keeps in `lines`.
+    The first surviving chapter also owns the front matter, so it starts at sentence 0.
+    """
     title_at: dict[int, str] = {}
     for entry in entries:
         index = sentence_index(flow, entry.paragraph_index)
@@ -194,7 +212,22 @@ def chapter_starts(entries: Sequence[RawEntry], flow: Flow) -> tuple[ChapterStar
             continue
         title_at[index] = entry.title
     items = drop_front_matter(sorted(title_at.items()), flow)
-    return tuple(ChapterStart(index, title) for index, title in items)
+    if not items:
+        return list(sentences), ()
+    limits = [index for index, _ in items[1:]] + [len(sentences)]
+    kept: list[str] = []
+    starts: list[ChapterStart] = []
+    cursor = 0
+    for (index, title), limit in zip(items, limits, strict=True):
+        count = heading_length(paragraphs, flow, index, limit)
+        kept.extend(sentences[cursor:index])
+        lines = tuple(sentences[index : index + count])
+        starts.append(ChapterStart(len(kept), title, lines))
+        cursor = index + count
+    kept.extend(sentences[cursor:])
+    if starts and flow.body_start is not None:
+        starts[0] = replace(starts[0], sentence_index=0)
+    return kept, tuple(starts)
 
 
 def heading_entries(
@@ -218,12 +251,17 @@ def heading_entries(
 def build_extracted(
     raw: RawBook, language: str, *, auto_clean: bool = True
 ) -> ExtractedText:
-    """Trimmed sentences of a book with chapter starts from its TOC, or from headings as a fallback."""
+    """Trimmed sentences of a book with chapter starts from its TOC, or from headings as a fallback.
+
+    Heading paragraphs that open a chapter leave the sentences and become the start's title lines.
+    """
     sentences, flow = build_flow(raw, language, auto_clean=auto_clean)
-    starts = chapter_starts(raw.toc, flow)
+    paragraphs = raw.paragraphs
+    kept, starts = chapter_starts(raw.toc, paragraphs, sentences, flow)
     if len(starts) < MIN_CHAPTERS_FROM_TOC:
-        starts = chapter_starts(heading_entries(raw.paragraphs, flow.kept), flow)
+        entries = heading_entries(paragraphs, flow.kept)
+        kept, starts = chapter_starts(entries, paragraphs, sentences, flow)
     if len(starts) < MIN_CHAPTERS_FROM_TOC:
-        starts = ()
-    gutenberg = has_gutenberg_marker([p.text for p in raw.paragraphs])
-    return ExtractedText(tuple(sentences), starts, raw.metadata, gutenberg)
+        kept, starts = sentences, ()
+    gutenberg = has_gutenberg_marker([p.text for p in paragraphs])
+    return ExtractedText(tuple(kept), starts, raw.metadata, gutenberg)

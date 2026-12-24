@@ -374,6 +374,27 @@ describe("titleToChapter", () => {
     });
   });
 
+  it("restores the heading lines of an automatically detected chapter", () => {
+    const extracted: SideState = {
+      ...side(4),
+      sentences: ["Body one.", "Body two.", "Body three.", "Body four."],
+      chapter_starts: [
+        { sentence_index: 0, title: "One", lines: ["Chapter One."] },
+        { sentence_index: 2, title: "Two", lines: ["Chapter Two.", "The Sequel."] },
+      ],
+    };
+    const back = unmarkChapter(extracted, 2);
+    expect(back.sentences).toEqual([
+      "Body one.",
+      "Body two.",
+      "Chapter Two.",
+      "The Sequel.",
+      "Body three.",
+      "Body four.",
+    ]);
+    expect(starts(back)).toEqual([[0, "One"]]);
+  });
+
   it("keeps deleted lines in place around the reinserted title lines", () => {
     const titled = titleToChapter(deleteSentences(BOOK, [0, 7]), [1, 2], "Part");
     expect(titled.deleted.map((d) => [d.position, d.text])).toEqual([

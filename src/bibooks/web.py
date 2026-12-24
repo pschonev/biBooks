@@ -150,7 +150,9 @@ def extract_book(path: str, language: str, *, auto_clean: bool = True) -> Extrac
     return ExtractedDTO(
         sentences=list(extracted.sentences),
         chapter_starts=[
-            ChapterStartDTO(sentence_index=c.sentence_index, title=c.title)
+            ChapterStartDTO(
+                sentence_index=c.sentence_index, title=c.title, lines=list(c.lines)
+            )
             for c in extracted.chapter_starts
         ],
         metadata=MetadataDTO(
@@ -245,9 +247,12 @@ def request_chapters(
         source_sentences,
         request.chapter_regex or None,
         request.title,
-        [ChapterStart(c.sentence_index, c.title) for c in request.chapter_starts],
         [
-            ChapterStart(c.sentence_index, c.title)
+            ChapterStart(c.sentence_index, c.title, tuple(c.lines))
+            for c in request.chapter_starts
+        ],
+        [
+            ChapterStart(c.sentence_index, c.title, tuple(c.lines))
             for c in request.target_chapter_starts
         ],
     )

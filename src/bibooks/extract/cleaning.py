@@ -1,8 +1,9 @@
 import re
 from bisect import bisect_left
 from collections.abc import Sequence
+from dataclasses import replace
 
-from bibooks.domain import ChapterStart, ExtractedText
+from bibooks.domain import ExtractedText
 
 
 def kept_indices(
@@ -43,16 +44,16 @@ def apply_cleaning(
     sentences = extracted.sentences
     kept = kept_indices(sentences, skip_start, skip_end, drop_regex)
     window_end = max(len(sentences) - skip_end, 0)
-    starts: dict[int, str] = {}
+    starts: dict[int, ChapterStart] = {}
     for start in sorted(extracted.chapter_starts, key=lambda s: s.sentence_index):
         if not skip_start <= start.sentence_index < window_end:
             continue
         new_index = bisect_left(kept, start.sentence_index)
         if new_index < len(kept):
-            starts[new_index] = start.title
+            starts[new_index] = replace(start, sentence_index=new_index)
     return ExtractedText(
         sentences=tuple(sentences[i] for i in kept),
-        chapter_starts=tuple(ChapterStart(i, t) for i, t in sorted(starts.items())),
+        chapter_starts=tuple(starts[i] for i in sorted(starts)),
         metadata=extracted.metadata,
         gutenberg=extracted.gutenberg,
     )

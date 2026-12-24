@@ -1,3 +1,4 @@
+import re
 import zipfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -251,6 +252,8 @@ def test_create_from_epubs_trims_splits_chapters_and_fills_metadata(
         text = "".join(archive.read(n).decode() for n in chapters)
         opf = archive.read("OEBPS/content.opf").decode()
     assert len(chapters) == len(CHAPTER_TEXTS["en"])
+    assert "<h1>Chapter one</h1>" in text
+    assert re.search(r'class="(?:src|tgt)"[^>]*>Chapter', text) is None
     assert "Header junk" not in text
     assert "License text" not in text
     assert "<dc:title>Tiny en</dc:title>" in opf

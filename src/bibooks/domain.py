@@ -39,6 +39,7 @@ class Chapter:
 class ChapterStart:
     sentence_index: int
     title: str
+    lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

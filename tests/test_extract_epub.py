@@ -96,16 +96,14 @@ def test_ncx_chapters_drop_title_page_contents_and_boilerplate_entries(
     assert extracted.sentences == (
         "The Book",
         "Translated by Someone",
-        "One",
         "First body sentence.",
         "Second body sentence.",
-        "Two",
         "Third body sentence.",
         "Fourth body sentence.",
     )
     assert extracted.chapter_starts == (
-        ChapterStart(0, "One"),
-        ChapterStart(5, "Two"),
+        ChapterStart(0, "One", ("One",)),
+        ChapterStart(4, "Two", ("Two",)),
     )
 
 
@@ -133,7 +131,11 @@ def test_ncx_label_covering_two_headings_is_used_as_title(
     starts = extract_text(path, "en").chapter_starts
     assert [(s.sentence_index, s.title) for s in starts] == [
         (0, "Chapter One. Down the Hole."),
-        (4, "Chapter Two."),
+        (2, "Chapter Two."),
+    ]
+    assert [s.lines for s in starts] == [
+        ("Chapter One.", "Down the Hole."),
+        ("Chapter Two.",),
     ]
 
 
@@ -159,6 +161,7 @@ def test_toc_fragments_resolve_inside_one_document(
         (0, "Start"),
         (2, "Middle"),
     ]
+    assert all(s.lines == () for s in starts)
 
 
 def test_epub3_nav_provides_chapters(tmp_path: Path, epub_kit: EpubKit) -> None:
@@ -170,7 +173,41 @@ def test_epub3_nav_provides_chapters(tmp_path: Path, epub_kit: EpubKit) -> None:
     )
     extracted = extract_text(path, "en")
     assert [c.title for c in extracted.chapter_starts] == ["Part One", "Part Two"]
-    assert extracted.sentences.count("One") == 1
+    assert [c.lines for c in extracted.chapter_starts] == [("One",), ("Two",)]
+    assert "One" not in extracted.sentences
+
+
+@pytest.mark.parametrize("with_toc", [True, False])
+def test_chapter_headings_leave_the_text_and_become_title_lines(
+    tmp_path: Path, epub_kit: EpubKit, *, with_toc: bool
+) -> None:
+    kit = epub_kit
+    headings = ("Chapter One. In which things begin", "Chapter Two. In which they go on")
+    targets = ("body.xhtml#c1", "body.xhtml#c2")
+    toc = kit.nav(list(zip(headings, targets, strict=True))) if with_toc else None
+    path = kit.make_epub(
+        tmp_path / "book.epub",
+        {
+            "body.xhtml": kit.page(
+                f"""
+                <h2 id="c1">{headings[0]}</h2><p>{BODY_ONE}</p>
+                <h2 id="c2">{headings[1]}</h2><p>{BODY_TWO}</p>
+                """
+            )
+        },
+        toc_nav=toc,
+    )
+    extracted = extract_text(path, "en")
+    assert extracted.sentences == (
+        "First body sentence.",
+        "Second body sentence.",
+        "Third body sentence.",
+        "Fourth body sentence.",
+    )
+    starts = extracted.chapter_starts
+    assert [s.sentence_index for s in starts] == [0, 2]
+    assert [s.title for s in starts] == list(headings)
+    assert [" ".join(s.lines) for s in starts] == list(headings)
 
 
 def test_title_page_entry_is_dropped_and_heading_before_body_is_kept(
@@ -205,12 +242,12 @@ def test_title_page_entry_is_dropped_and_heading_before_body_is_kept(
         "THE METAMORPHOSIS",
         "A story by someone",
         "1917",
-        "I.",
+        "First body sentence.",
     )
     assert extracted.chapter_starts == (
-        ChapterStart(0, "I."),
-        ChapterStart(6, "II."),
-        ChapterStart(9, "III."),
+        ChapterStart(0, "I.", ("I.",)),
+        ChapterStart(5, "II.", ("II.",)),
+        ChapterStart(7, "III.", ("III.",)),
     )
 
 
@@ -244,7 +281,7 @@ def test_unshaped_title_page_entry_is_dropped_despite_poem_before_chapter_one(
     starts = extract_text(path, "en").chapter_starts
     assert [(s.sentence_index, s.title) for s in starts] == [
         (0, "Erstes Kapitel. Hinunter in den Bau."),
-        (8, "Zweites Kapitel. Der Teich."),
+        (6, "Zweites Kapitel. Der Teich."),
     ]
 
 
@@ -270,7 +307,7 @@ def test_chapter_shaped_entry_is_kept_before_a_short_opening_line(
     starts = extract_text(path, "en").chapter_starts
     assert [(s.sentence_index, s.title) for s in starts] == [
         (0, "Chapter 1"),
-        (5, "Chapter 2"),
+        (4, "Chapter 2"),
     ]
 
 
@@ -292,7 +329,7 @@ def test_headings_are_the_fallback_and_consecutive_headings_merge(
     starts = extract_text(path, "en").chapter_starts
     assert [(s.sentence_index, s.title) for s in starts] == [
         (0, "Chapter One. Down the Hole."),
-        (4, "Chapter Two."),
+        (2, "Chapter Two."),
     ]
 
 
