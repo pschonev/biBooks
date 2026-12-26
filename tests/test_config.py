@@ -48,6 +48,16 @@ def test_minimal_config_gets_defaults_and_resolved_paths(tmp_path: Path) -> None
     assert config.alignment == AlignmentConfig()
 
 
+def test_translation_marker_settings(tmp_path: Path) -> None:
+    text = (
+        MINIMAL
+        + 'layout = "footnotes"\ntranslation.marker = "custom"\ntranslation.custom = "§"\n'
+    )
+    options = load_config(write_config(tmp_path, text)).output.translation
+    assert options.marker == "custom"
+    assert options.custom == "§"
+
+
 def test_legacy_vertical_layout_loads_as_alternating(tmp_path: Path) -> None:
     text = MINIMAL.replace(
         'path = "out/book.epub"', 'path = "o.epub"\nlayout = "vertical"'

@@ -4,12 +4,20 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
+from xml.etree import ElementTree as ET
 
 import msgspec
 import pytest
 from bs4 import BeautifulSoup
 
-from bibooks.domain import AlignedPair, BookMeta, Chapter, Mark, RichText
+from bibooks.domain import (
+    AlignedPair,
+    BookMeta,
+    Chapter,
+    Mark,
+    RichText,
+    TranslationOptions,
+)
 from bibooks.ebook import BookNotes, merge_pairs, render_epub, render_preview
 from bibooks.extract import apply_cleaning, extract_text
 from bibooks.extract.inline import parse_css
@@ -201,6 +209,108 @@ def test_unknown_notes_and_plain_books_leave_no_trace() -> None:
     html = render_preview(chapters(), "en", "de", "alternating")
     assert "noteref" not in html.split("</style>")[1]
     assert "<section" not in html
+
+
+def test_translation_notes_preserve_formatting_and_both_books_notes() -> None:
+    first, second = chapters()[0].pairs
+    extra = AlignedPair(
+        (), (1,), "", "Nur hier & da.", 0, target_marks=(Mark("b", 4, 8),)
+    )
+    chapter = Chapter("One", (first, second, extra), "Eins", ("n2",), ("n1",))
+    files = render_epub(
+        [chapter],
+        META,
+        "footnotes",
+        MODIFIED,
+        notes=NOTES,
+        translation=TranslationOptions(marker="numbered"),
+    )
+    html = files["OEBPS/chapter_001.xhtml"].decode()
+    soup = BeautifulSoup(html, "html.parser")
+    assert not soup.select(".tgt, .tgt-title")
+    assert [p.get_text() for p in soup.select(".src")] == [
+        "One word3.T2",
+        "Two.3",
+        "T3",
+    ]
+    assert [a.get_text() for a in soup.select(".translation-ref a")] == [
+        "T1",
+        "T2",
+        "T3",
+    ]
+    notes = soup.select("aside.translation")
+    assert [n.get_text().strip() for n in notes] == [
+        "T1. Eins2",
+        "T2. Ein Wort.2",
+        "T3. Nur hier & da.",
+    ]
+    assert all(n["lang"] == "de" and n["epub:type"] == "footnote" for n in notes)
+    assert "Nur <strong>hier</strong> &amp; da." in html
+    assert "<strong>Source</strong> &lt;note&gt;." in html
+    assert html.count("Fußnote.") == 1
+    assert "Never." not in html
+    assert b"display: none" not in files["OEBPS/style.css"]
+    ids = [t["id"] for t in soup.find_all(id=True)]
+    assert len(ids) == len(set(ids))
+    for link in soup.find_all("a"):
+        assert str(link["href"]).removeprefix("#") in ids
+    for link, note in zip(soup.select(".translation-ref a"), notes, strict=True):
+        assert link["href"] == f"#{note['id']}"
+        assert note.select("a")[0]["href"] == f"#{link['id']}"
+
+
+def test_passage_links_split_around_notes_without_losing_formatting() -> None:
+    linked = AlignedPair(
+        (0,),
+        (0,),
+        "Sea & sky",
+        "Meer und Himmel",
+        1.0,
+        source_marks=(Mark("i", 0, 9), Mark("note", 3, 3, "n1"), Mark("b", 6, 9)),
+    )
+    only_source = AlignedPair((1,), (), "Alone.", "", 0.0)
+    only_target = AlignedPair((), (1,), "", "Allein.", 0.0)
+    chapter = Chapter("One", (linked, only_source, only_target), "Eins", ("n2",))
+    files = render_epub(
+        [chapter],
+        META,
+        "footnotes",
+        MODIFIED,
+        notes=NOTES,
+        translation=TranslationOptions(marker="invisible"),
+    )
+    html = files["OEBPS/chapter_001.xhtml"].decode()
+    ET.fromstring(html)  # noqa: S314
+    soup = BeautifulSoup(html, "html.parser")
+    assert not soup.select("a a")
+    assert [a.get_text() for a in soup.select("h1 a")] == ["One", "1"]
+    first, second, third = soup.select(".src")
+    links = first.select("a.passage-link")
+    assert [a["href"] for a in links] == ["#translation-c1-2"] * 2
+    assert [a.get_text() for a in first.select("a")] == ["Sea", "2", " & sky"]
+    assert [a.get_text() for a in first.select("em")] == ["Sea", " & sky"]
+    assert "<strong>sky</strong>" in html
+    assert not second.select("a")
+    assert third.get_text() == "T3"
+    ids = [a["id"] for a in soup.select("[id]")]
+    assert len(set(ids)) == len(ids)
+    for a in soup.select("a"):
+        assert str(a["href"]).removeprefix("#") in ids
+
+
+def test_translation_options_do_not_affect_other_layouts() -> None:
+    for layout in ("alternating", "side-by-side"):
+        html = render_preview(
+            chapters(),
+            "en",
+            "de",
+            layout,
+            NOTES,
+            translation=TranslationOptions(marker="invisible"),
+        )
+        body = BeautifulSoup(html, "html.parser")
+        assert not body.select(".passage-link, .translation-ref")
+        assert body.select(".tgt")[0].get_text().startswith("Ein Wort.")
 
 
 def test_merged_pairs_shift_the_second_marks() -> None:

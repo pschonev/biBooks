@@ -2,7 +2,30 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal, NamedTuple
 
-Layout = Literal["alternating", "side-by-side"]
+Layout = Literal["alternating", "side-by-side", "footnotes"]
+TranslationMarker = Literal["numbered", "asterisk", "diamond", "invisible", "custom"]
+
+
+@dataclass(frozen=True, slots=True)
+class TranslationOptions:
+    marker: TranslationMarker = "numbered"
+    custom: str = ""
+
+    def __post_init__(self) -> None:
+        if len(self.custom) > 4 or not self.custom.isprintable():
+            msg = "A custom translation marker must contain at most 4 printable characters."
+            raise ValueError(msg)
+
+    def label(self, numbered: str) -> str:
+        if self.marker == "asterisk":
+            return "*"
+        if self.marker == "diamond":
+            return "◇"
+        if self.marker == "custom":
+            return self.custom.strip() or numbered
+        return numbered
+
+
 LEGACY_ALTERNATING = "vertical"
 MarkKind = Literal["i", "b", "u", "s", "sc", "sup", "sub", "br", "note", "p", "h"]
 

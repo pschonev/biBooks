@@ -18,7 +18,7 @@ from bibooks.config import (
     SourceConfig,
     load_config,
 )
-from bibooks.domain import Layout
+from bibooks.domain import Layout, TranslationMarker, TranslationOptions
 from bibooks.extract import apply_cleaning, extract_text
 from bibooks.pipeline import run, run_project
 
@@ -46,6 +46,17 @@ class Create:
     layout: Annotated[Layout, cappa.Arg(long="--layout", help="Page layout.")] = (
         "alternating"
     )
+    translation_marker: Annotated[
+        TranslationMarker,
+        cappa.Arg(long="--translation-marker", help="Marker for the footnotes layout."),
+    ] = "numbered"
+    custom_marker: Annotated[
+        str,
+        cappa.Arg(
+            long="--custom-marker",
+            help="Up to four characters to use with --translation-marker custom.",
+        ),
+    ] = ""
     src_lang: Annotated[
         str, cappa.Arg(long="--src-lang", help="Source language code.")
     ] = "en"
@@ -186,6 +197,9 @@ class Create:
             output=OutputConfig(
                 path=Path(self.output),
                 layout=self.layout,
+                translation=TranslationOptions(
+                    self.translation_marker, self.custom_marker
+                ),
                 join_short_pairs=self.join_short_pairs,
                 save_alignment_json=self.save_alignment_json,
             ),

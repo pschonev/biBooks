@@ -1,4 +1,9 @@
-export type Layout = "alternating" | "side-by-side";
+export type Layout = "alternating" | "side-by-side" | "footnotes";
+
+export interface TranslationOptions {
+  marker: "numbered" | "asterisk" | "diamond" | "invisible" | "custom";
+  custom: string;
+}
 
 export type CleanupStep =
   | { type: "skip_start"; n: number }
@@ -86,6 +91,7 @@ export interface ProjectMetadata {
 
 export interface ProjectSettings {
   layout: Layout;
+  translation: TranslationOptions;
   max_alignment_size: number;
   chapter_regex: string | null;
   stress: boolean;

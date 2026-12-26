@@ -1,0 +1,40 @@
+/* Only the browser preview simulates a pop-up. EPUB readers handle notes themselves. */
+.notes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.noteref a,
+.passage-link {
+  scroll-margin-top: 30vh;
+}
+
+.notes aside {
+  display: none;
+}
+
+.notes aside:target,
+.notes aside:has(:target) {
+  display: block;
+  position: fixed;
+  inset: auto 0.75rem 0.75rem;
+  max-height: 45vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: white;
+  color: black;
+  border: 1px solid #999;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 16px #0002;
+  padding: 0.875rem 1rem;
+  font-size: 1rem;
+}
+
+.notes p:last-child {
+  margin-bottom: 0;
+}
+
+.notes p:first-child > a:first-child::before {
+  content: "↩ ";
+}

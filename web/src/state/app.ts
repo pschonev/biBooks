@@ -32,6 +32,7 @@ import type {
   ProjectSettings,
   ProjectSide,
   SideState,
+  TranslationOptions,
 } from "./project";
 import { alignmentAfter } from "./remap";
 import { restoreProject } from "./restore";
@@ -115,6 +116,7 @@ export type AppAction =
   | { type: "setDetails"; edits: DetailsEdits }
   | { type: "setCover"; choice: CoverChoice }
   | { type: "setLayout"; layout: Layout }
+  | { type: "setTranslation"; options: TranslationOptions }
   | { type: "setStress"; value: boolean }
   | { type: "setJoinShortPairs"; value: boolean }
   | { type: "loadProject"; project: ProjectFile }
@@ -169,6 +171,7 @@ export function createInitialState(browserLanguage: string): AppState {
     target: createSide(normalizeLanguageCode(browserLanguage)),
     settings: {
       layout: "alternating",
+      translation: { marker: "numbered", custom: "" },
       max_alignment_size: DEFAULT_MAX_SIZE,
       chapter_regex: null,
       stress: false,
@@ -492,6 +495,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         settings: { ...state.settings, layout: action.layout },
+      };
+    case "setTranslation":
+      return {
+        ...state,
+        settings: { ...state.settings, translation: action.options },
       };
     case "setStress":
       return {

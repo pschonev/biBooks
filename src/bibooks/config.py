@@ -3,7 +3,7 @@ from typing import Literal
 
 import msgspec
 
-from bibooks.domain import Layout, upgrade_layout
+from bibooks.domain import Layout, TranslationOptions, upgrade_layout
 
 # The model's training length; the browser reads it from the web manifest.
 MAX_TOKENS = 128
@@ -40,6 +40,7 @@ class OutputConfig(
 ):
     path: Path
     layout: Layout = "alternating"
+    translation: TranslationOptions = TranslationOptions()
     join_short_pairs: bool = False
     save_alignment_json: bool = False
 

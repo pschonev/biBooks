@@ -17,6 +17,7 @@ from bibooks.domain import (
     Layout,
     Marks,
     Notes,
+    TranslationOptions,
     upgrade_layout,
 )
 from bibooks.ebook import (
@@ -69,6 +70,7 @@ class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
     target_language: str
     chapter_regex: str | None = None
     layout: Layout = "alternating"
+    translation: TranslationOptions = TranslationOptions()
     join_short_pairs: bool = False
     year: str | None = None
     publisher: str | None = None
@@ -298,6 +300,7 @@ def preview_html(
         request.target_language,
         request.layout,
         BookNotes(request.source_notes, request.target_notes),
+        translation=request.translation,
     )
 
 
@@ -324,6 +327,7 @@ def build_epub(
             request.layout,
             datetime.now(UTC),
             join_short=request.join_short_pairs,
+            translation=request.translation,
             notes=BookNotes(request.source_notes, request.target_notes),
         )
     )
@@ -383,6 +387,7 @@ def build_project_epub(project: ProjectFile) -> bytes:
             project.settings.layout,
             datetime.now(UTC),
             join_short=project.settings.join_short_pairs,
+            translation=project.settings.translation,
             notes=project_notes(project),
         )
     )

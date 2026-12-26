@@ -135,6 +135,8 @@ export function DetailsStep({ state, dispatch, client }: DetailsStepProps) {
         <LayoutPicker
           value={state.settings.layout}
           onChange={(layout) => dispatch({ type: "setLayout", layout })}
+          translation={state.settings.translation}
+          onTranslationChange={(options) => dispatch({ type: "setTranslation", options })}
         />
         <div>
           <label className="flex items-center gap-2 text-sm font-medium">

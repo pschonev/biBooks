@@ -9,6 +9,9 @@
 {% if inline_css %}
   <style>
 {{ inline_css | safe }}
+{% if preview_translations %}
+{% include "translation_preview.css" %}
+{% endif %}
   </style>
 {% else %}
   <link rel="stylesheet" type="text/css" href="style.css"/>
@@ -33,9 +36,9 @@
 {% if chapter.notes %}
   <section class="notes" epub:type="footnotes">
 {% for note in chapter.notes %}
-    <aside id="{{ note.id }}" epub:type="footnote" role="doc-footnote" lang="{{ note.language }}" xml:lang="{{ note.language }}">
+    <aside id="{{ note.id }}"{% if note.translation %} class="translation"{% endif %} epub:type="footnote" role="doc-footnote" lang="{{ note.language }}" xml:lang="{{ note.language }}">
 {% for paragraph in note.paragraphs %}
-      <p>{% if loop.first %}<a href="#{{ note.ref_id }}">{{ note.number }}</a>. {% endif %}{{ paragraph }}</p>
+      <p>{% if loop.first %}<a href="#{{ note.ref_id }}"{% if note.translation %} aria-label="Back to passage {{ note.number }}"{% endif %}>{{ note.label }}</a>. {% endif %}{{ paragraph }}</p>
 {% endfor %}
     </aside>
 {% endfor %}

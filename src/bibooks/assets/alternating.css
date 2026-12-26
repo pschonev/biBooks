@@ -59,8 +59,20 @@ sub {
   font-weight: normal;
 }
 
-.noteref a {
+.notes a,
+.noteref a,
+.passage-link {
+  color: inherit;
+}
+
+.noteref a,
+.passage-link {
   text-decoration: none;
+}
+
+.translation-ref a {
+  padding: 0.2em 0.35em;
+  white-space: nowrap;
 }
 
 .notes {

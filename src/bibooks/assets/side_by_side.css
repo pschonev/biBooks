@@ -59,6 +59,11 @@ sub {
   font-weight: normal;
 }
 
+.notes a,
+.noteref a {
+  color: inherit;
+}
+
 .noteref a {
   text-decoration: none;
 }

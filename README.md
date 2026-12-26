@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/412d0942-ff2b-4ef0-a65e-50bdda42f1f4
 - **Real translations, not machine translation.** You bring both editions, for example Lermontov in Russian and a published German translation, and biBooks pairs each passage with its translation. 1:1, 1:n and n:1 matches and omissions are handled.
 - **Whole e-books in, one e-book out.** EPUB, plain text or pasted text. License text, tables of contents and front matter are removed; chapters, title, author and cover are taken from the EPUB.
 - **You stay in control.** Clean up both texts, review every match with the weak spots highlighted, fix pairs by hand, and set chapters on both sides so headings show both titles.
-- **Made for e-readers.** Each passage followed by its translation, or side by side on larger screens. No fonts or scripts in the book, so it works on e-ink. Optional Russian stress marks.
+- **Made for e-readers.** Read the translation underneath each passage, side by side, or on tap. No fonts or scripts in the book, so it works on e-ink. Optional Russian stress marks.
 - **Private and free.** The web app runs entirely in your browser (Pyodide, WebAssembly). There is also a command-line tool. MIT licensed.
 
 You need both editions of the book. biBooks is meant for books you own or that are in the public domain. A translation has its own copyright, separate from the original, so check both.
@@ -164,7 +164,9 @@ Relative paths are resolved against the config file's directory.
 | `source`, `target` | `drop_regex` | none | Drop every sentence matching this regex |
 | `source` | `stress` | `false` | Add Russian stress marks with ruaccent (needs the `russian` extra) |
 | `output` | `path` | required | EPUB file to write |
-| `output` | `layout` | `"alternating"` | `"alternating"` or `"side-by-side"` (the old name `vertical` is still accepted) |
+| `output` | `layout` | `"alternating"` | `"alternating"`, `"side-by-side"` or `"footnotes"` (the old name `vertical` is still accepted) |
+| `output` | `translation.marker` | `"numbered"` | For the footnotes layout: `"numbered"`, `"asterisk"`, `"diamond"`, `"invisible"` or `"custom"`. CLI: `--translation-marker` |
+| `output` | `translation.custom` | `""` | Up to four printable characters for a custom marker. Blank uses numbered markers. CLI: `--custom-marker` |
 | `output` | `join_short_pairs` | `false` | Join very short pairs (both sides up to 60 characters) with the pair before them in the book; the alignment is unchanged. CLI: `--join-short-pairs` |
 | `output` | `save_alignment_json` | `false` | Also write `<output>.align.json` |
 | `alignment` | `embedding_backend` | `"onnx"` | `"onnx"` or `"sentence-transformers"` |
@@ -186,6 +188,13 @@ The `sentence-transformers` backend (`bibooks[torch]`) accepts any model from th
 
 - `alternating`: each source passage is followed by its translation, smaller and in gray italics.
 - `side-by-side`: the same, but on wide screens the two passages sit in two columns. Narrow screens and e-ink readers without media query support fall back to the alternating look.
+- `footnotes`: choose **Translation on tap** in Book details or use `--layout footnotes` with `bibooks create`. Tap the marker after a passage or chapter title to see its translation. Readers that don't show pop-ups jump to the translation at the end of the chapter. Tap the link there to return.
+
+### Translation markers
+
+Numbered markers (`T1`, `T2`, …) are the default. The book's own footnotes keep separate numbers. You can use an asterisk, a diamond or a custom symbol instead, for example `--layout footnotes --translation-marker custom --custom-marker "§"`.
+
+**Invisible** (`--translation-marker invisible`) makes the whole passage a link. This is experimental: some readers may style links differently or interpret a tap as a page turn, and selecting words for highlighting or dictionary lookup may be harder. Untranslated passages stay plain. A translation without an original still gets a numbered link.
 
 ### Formatting and footnotes
 

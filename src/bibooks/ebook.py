@@ -18,8 +18,11 @@ from bibooks.domain import (
     Chapter,
     Cover,
     Layout,
+    Mark,
     Marks,
     Notes,
+    RichText,
+    TranslationOptions,
     display_text,
 )
 from bibooks.marks import display_marks, join_marks
@@ -37,6 +40,7 @@ OEBPS = "OEBPS"
 CSS_FILES: Mapping[Layout, str] = {
     "alternating": "alternating.css",
     "side-by-side": "side_by_side.css",
+    "footnotes": "alternating.css",
 }
 SHORT_SIDE_MAX_CHARS = 60
 JOINED_PAIR_MAX_CHARS = 300
@@ -68,6 +72,7 @@ class BookNotes:
 
 
 NO_NOTES = BookNotes()
+DEFAULT_TRANSLATION = TranslationOptions()
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,13 +177,22 @@ def render_preview(
     target_language: str,
     layout: Layout,
     notes: BookNotes = NO_NOTES,
+    *,
+    translation: TranslationOptions = DEFAULT_TRANSLATION,
 ) -> str:
     """Chapters one after another as a standalone HTML page with the layout's CSS inlined."""
     return ENVIRONMENT.get_template("chapter.xhtml.jinja").render(
         src_lang=source_language,
         tgt_lang=target_language,
-        chapters=chapter_views(chapters, source_language, target_language, notes),
+        chapters=chapter_views(
+            chapters,
+            source_language,
+            target_language,
+            notes,
+            translation if layout == "footnotes" else None,
+        ),
         inline_css=layout_css(layout),
+        preview_translations=layout == "footnotes",
     )
 
 
@@ -191,33 +205,54 @@ def row_class(name: str, marks: Marks) -> str:
 
 
 def row_view(
-    pair: AlignedPair, source: BookSide, target: BookSide, notes: ChapterNotes
+    pair: AlignedPair,
+    source: BookSide,
+    target: BookSide,
+    notes: ChapterNotes,
 ) -> RowView:
     shown = display_text(pair)
     marks = display_marks(pair.source_text, shown, pair.source_marks)
+    original, translated = notes.bilingual(
+        source,
+        target,
+        RichText(shown, marks),
+        RichText(pair.target_text, pair.target_marks),
+    )
     return RowView(
-        source=notes.render(source, shown, marks),
-        target=notes.render(target, pair.target_text, pair.target_marks),
+        source=original,
+        target=translated,
         source_class=row_class("src", marks),
         target_class=row_class("tgt", pair.target_marks),
     )
 
 
+def title_text(title: str, notes: tuple[str, ...]) -> RichText:
+    end = len(title)
+    return RichText(title, tuple(Mark("note", end, end, note) for note in notes))
+
+
 def chapter_view(
-    number: int, chapter: Chapter, source: BookSide, target: BookSide
+    number: int,
+    chapter: Chapter,
+    source: BookSide,
+    target: BookSide,
+    options: TranslationOptions | None,
 ) -> ChapterView:
-    notes = ChapterNotes(number)
-    translated = chapter.translated_title
+    notes = ChapterNotes(number, options)
+    heading, translated = notes.bilingual(
+        source,
+        target,
+        title_text(chapter.title, chapter.title_notes),
+        title_text(chapter.translated_title, chapter.translated_title_notes)
+        if chapter.translated_title
+        else RichText(""),
+    )
     return ChapterView(
         number=number,
         file=f"chapter_{number:03d}.xhtml",
         title=chapter.title,
-        heading=notes.title(source, chapter.title, chapter.title_notes),
-        translated_heading=(
-            notes.title(target, translated, chapter.translated_title_notes)
-            if translated
-            else None
-        ),
+        heading=heading,
+        translated_heading=translated or None,
         rows=tuple(row_view(p, source, target, notes) for p in chapter.pairs),
         notes=tuple(notes.views()),
     )
@@ -228,11 +263,12 @@ def chapter_views(
     source_language: str,
     target_language: str,
     notes: BookNotes,
+    options: TranslationOptions | None,
 ) -> list[ChapterView]:
     source = BookSide(source_language, notes.source)
     target = BookSide(target_language, notes.target)
     return [
-        chapter_view(n, chapter, source, target)
+        chapter_view(n, chapter, source, target, options)
         for n, chapter in enumerate(chapters, start=1)
     ]
 
@@ -249,6 +285,7 @@ def render_epub(
     *,
     join_short: bool = False,
     notes: BookNotes = NO_NOTES,
+    translation: TranslationOptions = DEFAULT_TRANSLATION,
 ) -> dict[str, bytes]:
     """Render all EPUB files as a mapping of archive path to content."""
     if not chapters:
@@ -259,6 +296,7 @@ def render_epub(
         meta.source_language,
         meta.target_language,
         notes,
+        translation if layout == "footnotes" else None,
     )
     cover = None if meta.cover is None else cover_view(meta.cover)
     context = {

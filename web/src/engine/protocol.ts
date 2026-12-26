@@ -1,4 +1,4 @@
-import type { ChapterStart, Layout, Mark, Notes, ProjectFile } from "../state/project";
+import type { ChapterStart, Layout, Mark, Notes, ProjectFile, TranslationOptions } from "../state/project";
 
 export type Device = "auto" | "webgpu" | "wasm";
 export type EmbeddingDevice = "webgpu" | "wasm";
@@ -21,6 +21,7 @@ export interface BookRequest {
   target_language: string;
   chapter_regex: string | null;
   layout: Layout;
+  translation: TranslationOptions;
   join_short_pairs: boolean;
   year: string | null;
   publisher: string | null;

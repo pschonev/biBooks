@@ -175,6 +175,7 @@ def render_book(
         output.layout,
         datetime.now(UTC),
         join_short=output.join_short_pairs,
+        translation=output.translation,
         notes=notes,
     )
     write_epub(output.path, files)
@@ -244,6 +245,7 @@ def run_project(
         OutputConfig(
             path=output_path,
             layout=project.settings.layout,
+            translation=project.settings.translation,
             join_short_pairs=join_short_pairs or project.settings.join_short_pairs,
             save_alignment_json=save_alignment_json,
         ),

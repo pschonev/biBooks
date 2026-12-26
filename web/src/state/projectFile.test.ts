@@ -126,6 +126,7 @@ describe("project file", () => {
       "layout",
       "max_alignment_size",
       "stress",
+      "translation",
     ]);
   });
 
@@ -220,6 +221,30 @@ describe("project file", () => {
     expect(restored.alignment?.present).toEqual(file.alignment);
     expect(restored.settings.layout).toBe("side-by-side");
     expect(restored.cover).toEqual({ kind: "file", image: { mediaType: "image/png", base64: "AAAA" } });
+  });
+
+  it("keeps translation on tap when saving, reopening and building a book", () => {
+    const state = appReducer(aligned(), { type: "setLayout", layout: "footnotes" });
+    const file = toProjectFile(state);
+    expect(file.settings.layout).toBe("footnotes");
+    const restored = appReducer(createInitialState("en"), { type: "loadProject", project: file });
+    expect(toBookRequest(restored).layout).toBe("footnotes");
+    expect(restored.alignment?.present).toEqual(file.alignment);
+  });
+
+  it("remembers tap settings across layouts and project reloads", () => {
+    let state = appReducer(aligned(), { type: "setLayout", layout: "footnotes" });
+    expect(state.settings.translation).toEqual({ marker: "numbered", custom: "" });
+    const options = { marker: "custom", custom: "§" } as const;
+    state = appReducer(state, { type: "setTranslation", options });
+    state = appReducer(state, { type: "setLayout", layout: "alternating" });
+    state = appReducer(state, { type: "setLayout", layout: "footnotes" });
+    const file = toProjectFile(state);
+    const restored = appReducer(createInitialState("en"), { type: "loadProject", project: file });
+    expect(toBookRequest(restored).translation).toEqual(options);
+    const { translation: _translation, ...legacy } = file.settings;
+    const older = restoreProject({ ...file, settings: legacy } as typeof file);
+    expect(older.settings.translation).toEqual({ marker: "numbered", custom: "" });
   });
 
   it("restores the legacy layout name vertical as alternating", () => {

@@ -134,6 +134,69 @@ def test_preview_html_is_a_standalone_page_with_the_layout_css() -> None:
     assert "<link" not in side_by_side
 
 
+def test_footnote_layout_preview_and_epub_keep_links_local_to_chapters() -> None:
+    pairs = numbered_pairs(4)
+    sources = [p.source_text for p in pairs]
+    request = preview_request(
+        layout="footnotes",
+        join_short_pairs=True,
+        chapter_starts=[{"sentence_index": 2, "title": "Second"}],
+    )
+    preview = web.preview_html(pairs, sources, request)
+    assert preview.count('class="translation"') == 2
+    assert preview.count(">T1</a></sup>") == 2
+    assert ".notes aside:target" in preview
+    assert 'class="tgt"' not in preview
+    with zipfile.ZipFile(
+        io.BytesIO(web.build_epub(pairs, sources, request))
+    ) as archive:
+        for number, text in enumerate(
+            ("Target 0. Target 1.", "Target 2. Target 3."), 1
+        ):
+            page = archive.read(f"OEBPS/chapter_{number:03d}.xhtml").decode()
+            assert text in page
+            assert text in preview
+            assert ".notes aside:target" not in page
+            assert page.count('class="translation"') == 1
+            for key in ("passage", "translation"):
+                fragment = f"{key}-c{number}-1"
+                for document in (page, preview):
+                    assert document.count(f'id="{fragment}"') == 1
+                    assert document.count(f'href="#{fragment}"') == 1
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({"marker": "diamond"}, ">◇</a>"),
+        ({"marker": "numbered"}, ">T1</a></sup>"),
+        ({"marker": "asterisk"}, ">*</a></sup>"),
+        ({"marker": "invisible"}, 'class="passage-link"'),
+        ({"marker": "custom", "custom": "<&>"}, ">&lt;&amp;&gt;</a></sup>"),
+        ({"marker": "custom", "custom": "  "}, ">T1</a></sup>"),
+    ],
+)
+def test_translation_controls_match_preview_and_download(
+    options: dict[str, object],
+    expected: str,
+) -> None:
+    pairs = numbered_pairs(1)
+    sources = [pairs[0].source_text]
+    request = preview_request(layout="footnotes", translation=options)
+    assert expected in web.preview_html(pairs, sources, request)
+    epub = web.build_epub(pairs, sources, request)
+    with zipfile.ZipFile(io.BytesIO(epub)) as archive:
+        assert expected in archive.read("OEBPS/chapter_001.xhtml").decode()
+
+
+@pytest.mark.parametrize("custom", ["abcde", "a\x00b"])
+def test_invalid_custom_markers_are_rejected(custom: str) -> None:
+    with pytest.raises(ValueError, match="printable characters"):
+        preview_request(
+            layout="footnotes", translation={"marker": "custom", "custom": custom}
+        )
+
+
 def test_preview_html_shows_at_most_max_pairs_across_chapters() -> None:
     pairs = numbered_pairs(50)
     sources = [p.source_text for p in pairs]

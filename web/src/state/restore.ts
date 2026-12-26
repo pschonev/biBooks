@@ -69,7 +69,7 @@ function restoreCover(metadata: ProjectMetadata): CoverChoice {
 }
 
 function restoreLayout(layout: string): Layout {
-  return layout === "side-by-side" ? "side-by-side" : "alternating";
+  return layout === "side-by-side" || layout === "footnotes" ? layout : "alternating";
 }
 
 export function restoreProject(project: ProjectFile): RestoredProject {
@@ -79,6 +79,10 @@ export function restoreProject(project: ProjectFile): RestoredProject {
     settings: {
       ...project.settings,
       layout: restoreLayout(project.settings.layout),
+      translation: {
+        marker: project.settings.translation?.marker ?? "numbered",
+        custom: project.settings.translation?.custom ?? "",
+      },
       stress: project.settings.stress ?? false,
       join_short_pairs: project.settings.join_short_pairs ?? false,
     },

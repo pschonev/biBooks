@@ -340,6 +340,14 @@ def test_legacy_vertical_layout_loads_as_alternating() -> None:
     assert loaded.settings.layout == "alternating"
 
 
+def test_early_footnote_projects_keep_numbered_markers() -> None:
+    data = msgspec.json.decode(dump_project(make_project()))
+    data["settings"] = {"layout": "footnotes"}
+    loaded = load_project(msgspec.json.encode(data))
+    assert loaded.settings.translation.marker == "numbered"
+    assert not loaded.settings.translation.custom
+
+
 def test_project_without_stress_setting_loads_with_default() -> None:
     data = msgspec.json.decode(dump_project(make_project()))
     del data["settings"]["stress"]

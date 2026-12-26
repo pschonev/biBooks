@@ -54,7 +54,10 @@ def test_help_lists_all_commands(
         assert command in out
 
 
-def test_create_arguments_become_config(runner: CommandRunner[Bibooks]) -> None:
+@pytest.mark.parametrize("layout", ["side-by-side", "footnotes"])
+def test_create_arguments_become_config(
+    runner: CommandRunner[Bibooks], layout: str
+) -> None:
     parsed = runner.parse(
         "create",
         "a.txt",
@@ -62,7 +65,7 @@ def test_create_arguments_become_config(runner: CommandRunner[Bibooks]) -> None:
         "-o",
         "out.epub",
         "--layout",
-        "side-by-side",
+        layout,
         "--src-lang",
         "ru",
         "--stress",
@@ -76,9 +79,29 @@ def test_create_arguments_become_config(runner: CommandRunner[Bibooks]) -> None:
     assert config.source.language == "ru"
     assert config.source.stress
     assert config.target.language == "de"
-    assert config.output.layout == "side-by-side"
+    assert config.output.layout == layout
     assert config.output.path == Path("out.epub")
     assert config.alignment.embedding_backend == "onnx"
+
+
+def test_translation_controls_become_config(runner: CommandRunner[Bibooks]) -> None:
+    parsed = runner.parse(
+        "create",
+        "a.txt",
+        "b.txt",
+        "-o",
+        "o.epub",
+        "--layout",
+        "footnotes",
+        "--translation-marker",
+        "custom",
+        "--custom-marker",
+        "§",
+    )
+    assert isinstance(parsed.command, Create)
+    options = parsed.command.to_config().output.translation
+    assert options.marker == "custom"
+    assert options.custom == "§"
 
 
 def test_cleaning_metadata_and_cover_flags_become_config(
