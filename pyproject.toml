@@ -12,6 +12,7 @@ dependencies = [
     "cappa>=0.33",
     "huggingface-hub>=1.0",
     "jinja2>=3.1",
+    "markupsafe>=3.0",
     "msgspec>=0.20",
     "numpy>=2.0",
     "onnxruntime>=1.20",

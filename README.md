@@ -187,6 +187,10 @@ The `sentence-transformers` backend (`bibooks[torch]`) accepts any model from th
 - `alternating`: each source passage is followed by its translation, smaller and in gray italics.
 - `side-by-side`: the same, but on wide screens the two passages sit in two columns. Narrow screens and e-ink readers without media query support fall back to the alternating look.
 
+### Formatting and footnotes
+
+Italics, bold, underline, strikethrough, small caps, superscript and subscript are kept from EPUB input, as are paragraph starts and linked footnotes. Footnotes are numbered per chapter and listed at its end, with links in both directions. Many reading apps show them as a pop-up when tapped; others jump to the note. Plain text input has no formatting to keep, a bare `[1]` without a link stays in the text, and images are dropped. In the web app you can change formatting and add, edit or remove footnotes while cleaning up lines.
+
 ## Alignment JSON
 
 With `save_alignment_json`, a `<output>.align.json` file is written next to the EPUB. It contains one record per aligned pair: `source_indices`, `target_indices`, `source_text`, `target_text`, `score` and `source_display`. Empty index lists mark omitted passages.

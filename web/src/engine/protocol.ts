@@ -1,4 +1,4 @@
-import type { ChapterStart, Layout, ProjectFile } from "../state/project";
+import type { ChapterStart, Layout, Mark, Notes, ProjectFile } from "../state/project";
 
 export type Device = "auto" | "webgpu" | "wasm";
 export type EmbeddingDevice = "webgpu" | "wasm";
@@ -10,6 +10,8 @@ export interface Pair {
   target_text: string;
   score: number;
   source_display: string | null;
+  source_marks?: Mark[];
+  target_marks?: Mark[];
 }
 
 export interface BookRequest {
@@ -27,6 +29,8 @@ export interface BookRequest {
   cover_base64: string | null;
   chapter_starts: ChapterStart[];
   target_chapter_starts: ChapterStart[];
+  source_notes?: Notes;
+  target_notes?: Notes;
 }
 
 export interface BookMetadata {
@@ -46,6 +50,8 @@ export interface ExtractedBook {
   chapter_starts: ChapterStart[];
   metadata: BookMetadata;
   removed_sentences: number;
+  marks?: Mark[][];
+  notes?: Notes;
 }
 
 export interface ModelInfo {

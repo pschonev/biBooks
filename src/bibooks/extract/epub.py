@@ -10,8 +10,10 @@ from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 
-from bibooks.domain import BookMetadata, Cover
-from bibooks.extract.text import Paragraph, RawBook
+from bibooks.domain import BookMetadata, Cover, RichText
+from bibooks.extract.inline import CssRules, Styler, parse_css, rich_text
+from bibooks.extract.notes import BookNotes, NoteFinder
+from bibooks.extract.text import Paragraph, RawBook, normalize_line
 from bibooks.extract.toc import (
     Navigation,
     TocLink,
@@ -33,6 +35,22 @@ HEADING_TAGS = ("h1", "h2", "h3")
 SKIPPED_ROLE = re.compile(
     r"(?<![a-z])(cover(page)?|toc|copyright)(?![a-z])", re.IGNORECASE
 )
+NOTES_HEADINGS = frozenset(
+    {
+        "notes",
+        "footnotes",
+        "endnotes",
+        "anmerkungen",
+        "fußnoten",
+        "endnoten",
+        "notes de bas de page",
+        "notas",
+        "note",
+        "примечания",
+        "сноски",
+        "комментарии",
+    }
+)
 
 type Manifest = dict[str, ManifestItem]
 
@@ -50,6 +68,55 @@ class Document:
     path: str
     paragraphs: tuple[Paragraph, ...]
     anchors: dict[str, int]
+
+
+class Documents:
+    """HTML documents and stylesheets of an EPUB, each parsed once."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self.archive = archive
+        self.soups: dict[str, BeautifulSoup | None] = {}
+        self.stylers: dict[str, Styler] = {}
+        self.sheets: dict[str, CssRules] = {}
+
+    def soup(self, path: str) -> BeautifulSoup | None:
+        """The parsed document, or None if the archive has no such file."""
+        if path not in self.soups:
+            try:
+                self.soups[path] = parse_html(self.archive.read(path))
+            except KeyError:
+                self.soups[path] = None
+        return self.soups[path]
+
+    def sheet(self, path: str) -> CssRules:
+        if path not in self.sheets:
+            try:
+                css = self.archive.read(path).decode("utf-8", errors="replace")
+            except KeyError:
+                logger.warning("Stylesheet %s is missing from the EPUB", path)
+                css = ""
+            self.sheets[path] = parse_css(css)
+        return self.sheets[path]
+
+    def styler(self, path: str) -> Styler:
+        if path not in self.stylers:
+            rules: CssRules = {}
+            soup = self.soup(path)
+            for tag in soup.find_all(["link", "style"]) if soup is not None else ():
+                if not isinstance(tag, Tag):
+                    continue
+                for key, change in self.linked_rules(tag, path).items():
+                    rules[key] = {**rules.get(key, {}), **change}
+            self.stylers[path] = Styler(rules)
+        return self.stylers[path]
+
+    def linked_rules(self, tag: Tag, path: str) -> CssRules:
+        if tag.name == "style":
+            return parse_css(tag.get_text())
+        href = tag.get("href")
+        if "stylesheet" not in (tag.get("rel") or ()) or not isinstance(href, str):
+            return {}
+        return self.sheet(archive_path(posixpath.dirname(path), href))
 
 
 def read_epub(path: Path) -> RawBook:
@@ -71,8 +138,11 @@ def parse_epub(archive: zipfile.ZipFile) -> RawBook:
     roles = {**guide_roles(opf, base), **navigation.landmarks}
     paragraphs: list[Paragraph] = []
     anchors: dict[tuple[str, str], int] = {}
-    for item in spine_items(opf, manifest, roles):
-        document = read_document(archive, item.path)
+    documents = Documents(archive)
+    spine = [item.path for item in spine_items(opf, manifest, roles)]
+    notes = NoteFinder(documents.soup, documents.styler).find(spine)
+    for path in spine:
+        document = read_document(documents, path, notes)
         for anchor, offset in document.anchors.items():
             anchors[document.path, anchor] = len(paragraphs) + offset
         paragraphs.extend(document.paragraphs)
@@ -83,6 +153,7 @@ def parse_epub(archive: zipfile.ZipFile) -> RawBook:
         paragraphs=tuple(paragraphs),
         toc=toc,
         metadata=read_metadata(archive, opf, manifest),
+        notes=notes.notes,
     )
 
 
@@ -174,30 +245,43 @@ def element_id(node: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def paragraph_text(tag: Tag) -> str:
+def paragraph_text(tag: Tag, styler: Styler, notes: BookNotes) -> RichText:
     """Whitespace-collapsed text of an innermost block element, empty for any other element."""
     if tag.name not in BLOCK_TAGS or tag.find(list(BLOCK_TAGS)) is not None:
-        return ""
-    return " ".join(tag.get_text().split())
+        return RichText("")
+    return rich_text(tag, styler, notes.refs, notes.bodies)
 
 
-def read_document(archive: zipfile.ZipFile, path: str) -> Document:
-    """Innermost block elements of an HTML document and the paragraph index each element id points to."""
-    soup = parse_html(archive.read(path))
-    for br in soup.find_all("br"):
-        br.replace_with(" ")
+def is_notes_heading(paragraph: Paragraph) -> bool:
+    return normalize_line(paragraph.text) in NOTES_HEADINGS
+
+
+def read_document(documents: Documents, path: str, notes: BookNotes) -> Document:
+    """Innermost block elements of an HTML document and the paragraph index each element id points to.
+
+    Notes are left out, together with a "Notes" heading right before them.
+    """
+    soup = documents.soup(path)
+    if soup is None:
+        msg = f"There is no item named {path!r} in the archive"
+        raise KeyError(msg)
+    styler = documents.styler(path)
     paragraphs: list[Paragraph] = []
     anchors = {"": 0}
     for tag in soup.find_all(name=True):
         if not isinstance(tag, Tag):
             continue
-        text = paragraph_text(tag)
-        nodes = [tag, *tag.find_all(name=True)] if text else [tag]
+        in_note = id(tag) in notes.bodies
+        if in_note and paragraphs and is_notes_heading(paragraphs[-1]):
+            paragraphs.pop()
+        found = RichText("") if in_note else paragraph_text(tag, styler, notes)
+        nodes = [tag, *tag.find_all(name=True)] if found.text else [tag]
         for node in nodes:
             if node_id := element_id(node):
                 anchors.setdefault(node_id, len(paragraphs))
-        if text:
-            paragraphs.append(Paragraph(text, tag.name in HEADING_TAGS))
+        if found.text:
+            heading = tag.name in HEADING_TAGS
+            paragraphs.append(Paragraph(found.text, heading, found.marks))
     return Document(path, tuple(paragraphs), anchors)
 
 

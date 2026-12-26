@@ -5,7 +5,9 @@ import { chapterTitleAt } from "../state/actions";
 import { range } from "../state/cleanup";
 import { type DisplayRow, buildDisplayRows, rowOfLine } from "../state/displayRows";
 import { clickSelection, moveActive } from "../state/selection";
-import { DeletedRow, DeletedRunRow, EditRow, LineRow } from "./LineRow";
+import { marksAt } from "../state/marks";
+import { EditRow } from "./EditRow";
+import { DeletedRow, DeletedRunRow, LineRow } from "./LineRow";
 import { FOCUS } from "./ui";
 
 interface LineListProps {
@@ -105,6 +107,8 @@ export function LineList({ editor, label }: LineListProps) {
           <EditRow
             index={row.index}
             text={side.sentences[row.index]}
+            marks={marksAt(side, row.index)}
+            notes={side.notes ?? {}}
             onSave={editor.saveEdit}
             onCancel={editor.cancelEdit}
             onSplit={editor.splitEditing}
@@ -113,6 +117,8 @@ export function LineList({ editor, label }: LineListProps) {
           <LineRow
             index={row.index}
             text={side.sentences[row.index]}
+            marks={marksAt(side, row.index)}
+            notes={side.notes ?? {}}
             selected={selection.selected.has(row.index)}
             matched={editor.matches.has(row.index)}
             chapterTitle={chapterTitleAt(side, row.index)}

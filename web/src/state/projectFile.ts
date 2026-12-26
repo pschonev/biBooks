@@ -54,6 +54,8 @@ export function toBookRequest(state: AppState): BookRequest {
     cover_base64: metadata.cover_base64,
     chapter_starts: state.source.history.present.chapter_starts,
     target_chapter_starts: state.target.history.present.chapter_starts,
+    source_notes: state.source.history.present.notes ?? {},
+    target_notes: state.target.history.present.notes ?? {},
   };
 }
 
@@ -62,6 +64,8 @@ export function toEngineAlignment(state: AppState) {
     state.alignment?.present ?? [],
     sideSentences(state.source),
     sideSentences(state.target),
+    state.source.history.present.marks,
+    state.target.history.present.marks,
   );
 }
 

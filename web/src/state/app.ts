@@ -300,6 +300,8 @@ function finishReading(side: SideData, book: ExtractedBook): SideData {
       chapter_starts: book.chapter_starts,
       cleanup: [],
       deleted: [],
+      marks: book.marks ?? [],
+      notes: book.notes ?? {},
     }),
   };
 }

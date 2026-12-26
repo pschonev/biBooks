@@ -3,7 +3,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import replace
 
-from bibooks.domain import ExtractedText
+from bibooks.domain import ChapterStart, ExtractedText
 
 
 def kept_indices(
@@ -56,4 +56,6 @@ def apply_cleaning(
         chapter_starts=tuple(starts[i] for i in sorted(starts)),
         metadata=extracted.metadata,
         gutenberg=extracted.gutenberg,
+        marks=tuple(extracted.marks[i] for i in kept) if extracted.marks else (),
+        notes=extracted.notes,
     )

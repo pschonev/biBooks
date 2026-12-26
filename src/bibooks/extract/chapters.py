@@ -3,7 +3,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from bibooks.domain import ChapterStart, ExtractedText
+from bibooks.domain import ChapterStart, ExtractedText, Mark, RichText
 from bibooks.extract.text import (
     Paragraph,
     RawBook,
@@ -14,6 +14,7 @@ from bibooks.extract.text import (
     normalize_line,
     split_paragraph,
 )
+from bibooks.marks import split_marks
 
 BODY_MIN_SENTENCES = 2
 BODY_MIN_CHARS = 120
@@ -125,12 +126,21 @@ def kept_paragraphs(
     return begin, end, kept
 
 
+def rich_sentences(paragraph: Paragraph, sentences: Sequence[str]) -> list[RichText]:
+    """Sentences of a paragraph with their share of its marks; the first one starts it."""
+    marks = paragraph.marks
+    if not any(m.kind == "h" for m in marks):
+        marks = (Mark("p", 0, 0), *marks)
+    found = split_marks(paragraph.text, marks, sentences)
+    return [RichText(s, m) for s, m in zip(sentences, found, strict=True)]
+
+
 def build_flow(
     raw: RawBook, language: str, *, auto_clean: bool = True
-) -> tuple[list[str], Flow]:
+) -> tuple[list[RichText], Flow]:
     texts = [p.text for p in raw.paragraphs]
     begin, end, kept = kept_paragraphs(raw, texts, auto_clean=auto_clean)
-    sentences: list[str] = []
+    sentences: list[RichText] = []
     starts: list[int] = []
     body_pos: int | None = None
     for pos, i in enumerate(kept):
@@ -139,7 +149,7 @@ def build_flow(
         is_body = len(found) >= BODY_MIN_SENTENCES or len(texts[i]) >= BODY_MIN_CHARS
         if body_pos is None and is_body:
             body_pos = pos
-        sentences.extend(found)
+        sentences.extend(rich_sentences(raw.paragraphs[i], found))
     body_start = None if body_pos is None else starts[body_pos]
     last_before_body = None if not body_pos else starts[body_pos - 1]
     starts.append(len(sentences))
@@ -197,9 +207,9 @@ def heading_length(
 def chapter_starts(
     entries: Sequence[RawEntry],
     paragraphs: Sequence[Paragraph],
-    sentences: Sequence[str],
+    sentences: Sequence[RichText],
     flow: Flow,
-) -> tuple[list[str], tuple[ChapterStart, ...]]:
+) -> tuple[list[RichText], tuple[ChapterStart, ...]]:
     """Sentences without the heading lines that open chapters, and one chapter start per sentence index.
 
     Each start points at the first sentence after its heading lines, which it keeps in `lines`.
@@ -215,14 +225,20 @@ def chapter_starts(
     if not items:
         return list(sentences), ()
     limits = [index for index, _ in items[1:]] + [len(sentences)]
-    kept: list[str] = []
+    kept: list[RichText] = []
     starts: list[ChapterStart] = []
     cursor = 0
     for (index, title), limit in zip(items, limits, strict=True):
         count = heading_length(paragraphs, flow, index, limit)
         kept.extend(sentences[cursor:index])
-        lines = tuple(sentences[index : index + count])
-        starts.append(ChapterStart(len(kept), title, lines))
+        heading = sentences[index : index + count]
+        lines = tuple(s.text for s in heading)
+        line_marks = tuple(
+            tuple(m for m in s.marks if m.kind not in ("h", "p")) for s in heading
+        )
+        starts.append(
+            ChapterStart(len(kept), title, lines, line_marks if any(line_marks) else ())
+        )
         cursor = index + count
     kept.extend(sentences[cursor:])
     if starts and flow.body_start is not None:
@@ -264,4 +280,11 @@ def build_extracted(
     if len(starts) < MIN_CHAPTERS_FROM_TOC:
         kept, starts = sentences, ()
     gutenberg = has_gutenberg_marker([p.text for p in paragraphs])
-    return ExtractedText(tuple(kept), starts, raw.metadata, gutenberg)
+    return ExtractedText(
+        sentences=tuple(s.text for s in kept),
+        chapter_starts=starts,
+        metadata=raw.metadata,
+        gutenberg=gutenberg,
+        marks=tuple(s.marks for s in kept),
+        notes=raw.notes,
+    )

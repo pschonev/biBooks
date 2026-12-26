@@ -11,7 +11,7 @@ import {
 } from "./state/actions";
 import {
   deleteSentences,
-  editSentence,
+  editLine,
   markChapter,
   mergeSentences,
   restoreDeleted,
@@ -21,6 +21,7 @@ import {
   titleToChapter,
   unmarkChapter,
 } from "./state/cleanup";
+import type { LineDraft } from "./state/format";
 import { canRedo, canUndo, historyReducer } from "./state/history";
 import { MATCHED_WARNING } from "./state/messages";
 import type { SideState } from "./state/project";
@@ -74,8 +75,8 @@ export interface CleanupEditor {
   startEdit: () => void;
   startEditAt: (index: number) => void;
   cancelEdit: () => void;
-  saveEdit: (text: string) => void;
-  splitEditing: (draft: string, cursor: number) => void;
+  saveEdit: (draft: LineDraft) => void;
+  splitEditing: (draft: LineDraft, cursor: number) => void;
   merge: () => void;
   startChapter: () => void;
   startChapterHere: () => void;
@@ -230,12 +231,12 @@ export function useCleanupEditor(
       setEditing(index);
     },
     cancelEdit: () => setEditing(null),
-    saveEdit: (text) => {
+    saveEdit: (draft) => {
       if (editing === null) return;
       const index = editing;
       if (
         commit(
-          (current) => editSentence(current, index, text),
+          (current) => editLine(current, index, draft),
           () => selectIndices([index]),
         )
       ) {

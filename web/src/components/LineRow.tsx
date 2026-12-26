@@ -1,10 +1,14 @@
 import { Bookmark, RotateCcw } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
-import { BUTTON_SMALL, INPUT, MUTED } from "./ui";
+import { type MouseEvent, useState } from "react";
+import type { Mark, Notes } from "../state/project";
+import { FormattedText } from "./FormattedText";
+import { BUTTON_SMALL, MUTED } from "./ui";
 
 interface LineRowProps {
   index: number;
   text: string;
+  marks: readonly Mark[];
+  notes: Notes;
   selected: boolean;
   matched: boolean;
   chapterTitle: string | null;
@@ -15,12 +19,15 @@ interface LineRowProps {
 export function LineRow({
   index,
   text,
+  marks,
+  notes,
   selected,
   matched,
   chapterTitle,
   onSelect,
   onEdit,
 }: LineRowProps) {
+  const [openNote, setOpenNote] = useState<string | null>(null);
   const tint = selected
     ? "bg-indigo-100 shadow-[inset_3px_0_0_var(--color-indigo-600)]"
     : matched
@@ -47,7 +54,23 @@ export function LineRow({
             <span className="truncate">Chapter: {chapterTitle}</span>
           </span>
         )}
-        <p className="break-words">{text}</p>
+        <p className="break-words">
+          <FormattedText
+            text={text}
+            marks={marks}
+            notes={notes}
+            onNote={(note) => setOpenNote(openNote === note ? null : note)}
+          />
+        </p>
+        {openNote !== null && marks.some(([, , , note]) => note === openNote) && (
+          <div className={`mt-1 border-l-2 border-indigo-600 pl-2 text-xs ${MUTED}`}>
+            {(notes[openNote] ?? []).map((paragraph, i) => (
+              <p key={i} className="break-words">
+                <FormattedText text={paragraph.text} marks={paragraph.marks} notes={notes} />
+              </p>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -96,63 +119,6 @@ export function DeletedRunRow({ count, open, onToggle, onRestoreAll }: DeletedRu
         <RotateCcw className={ICON} aria-hidden="true" />
         Restore all
       </button>
-    </div>
-  );
-}
-
-interface EditRowProps {
-  index: number;
-  text: string;
-  onSave: (text: string) => void;
-  onCancel: () => void;
-  onSplit: (draft: string, cursor: number) => void;
-}
-
-export function EditRow({ index, text, onSave, onCancel, onSplit }: EditRowProps) {
-  const [draft, setDraft] = useState(text);
-  const field = useRef<HTMLTextAreaElement>(null);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    event.stopPropagation();
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      onSave(draft);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-    }
-  };
-
-  return (
-    <div className="space-y-2 border-b border-slate-100 bg-indigo-50 px-3 py-2 dark:border-slate-900">
-      <label htmlFor={`edit-line-${index}`} className="text-xs font-medium">
-        Editing line {index + 1}. Press Enter to save or Esc to cancel.
-      </label>
-      <textarea
-        id={`edit-line-${index}`}
-        ref={field}
-        autoFocus
-        rows={3}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
-        className={INPUT}
-      />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onSave(draft)} className={BUTTON_SMALL}>
-          Save
-        </button>
-        <button type="button" onClick={onCancel} className={BUTTON_SMALL}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={() => onSplit(draft, field.current?.selectionStart ?? 0)}
-          className={BUTTON_SMALL}
-        >
-          Split here
-        </button>
-      </div>
     </div>
   );
 }

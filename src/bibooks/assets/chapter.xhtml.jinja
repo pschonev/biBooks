@@ -16,20 +16,31 @@
 </head>
 <body>
 {% for chapter in chapters %}
-  <h1>{{ chapter.title }}</h1>
-{% if chapter.translated_title %}
-  <p class="tgt-title" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ chapter.translated_title }}</p>
+  <h1>{{ chapter.heading }}</h1>
+{% if chapter.translated_heading %}
+  <p class="tgt-title" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ chapter.translated_heading }}</p>
 {% endif %}
-{% for source, target in chapter.rows %}
+{% for row in chapter.rows %}
   <div class="pair">
-{% if source %}
-    <p class="src" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">{{ source }}</p>
+{% if row.source %}
+    <p class="{{ row.source_class }}" lang="{{ src_lang }}" xml:lang="{{ src_lang }}">{{ row.source }}</p>
 {% endif %}
-{% if target %}
-    <p class="tgt" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ target }}</p>
+{% if row.target %}
+    <p class="{{ row.target_class }}" lang="{{ tgt_lang }}" xml:lang="{{ tgt_lang }}">{{ row.target }}</p>
 {% endif %}
   </div>
 {% endfor %}
+{% if chapter.notes %}
+  <section class="notes" epub:type="footnotes">
+{% for note in chapter.notes %}
+    <aside id="{{ note.id }}" epub:type="footnote" role="doc-footnote" lang="{{ note.language }}" xml:lang="{{ note.language }}">
+{% for paragraph in note.paragraphs %}
+      <p>{% if loop.first %}<a href="#{{ note.ref_id }}">{{ note.number }}</a>. {% endif %}{{ paragraph }}</p>
+{% endfor %}
+    </aside>
+{% endfor %}
+  </section>
+{% endif %}
 {% endfor %}
 </body>
 </html>

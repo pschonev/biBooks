@@ -33,6 +33,9 @@ function isSide(value: unknown): boolean {
     Array.isArray(value.sentences) &&
     Array.isArray(value.chapter_starts) &&
     Array.isArray(value.cleanup) &&
+    (value.marks === undefined ||
+      (Array.isArray(value.marks) &&
+        (value.marks.length === 0 || value.marks.length === value.sentences.length))) &&
     typeof value.language === "string"
   );
 }

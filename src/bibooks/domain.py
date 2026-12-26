@@ -1,8 +1,39 @@
-from dataclasses import dataclass
-from typing import Literal
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Literal, NamedTuple
 
 Layout = Literal["alternating", "side-by-side"]
 LEGACY_ALTERNATING = "vertical"
+MarkKind = Literal["i", "b", "u", "s", "sc", "sup", "sub", "br", "note", "p", "h"]
+
+
+class Mark(NamedTuple):
+    """Formatting of text[start:end], in code points.
+
+    "br" (line break), "note" (note reference) and "p" (first sentence of a paragraph)
+    mark a position, so start equals end. "h" covers a heading inside a chapter.
+    """
+
+    kind: MarkKind
+    start: int
+    end: int
+    note: str | None = None
+
+
+Marks = tuple[Mark, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RichText:
+    text: str
+    marks: Marks = ()
+
+
+Notes = Mapping[str, tuple[RichText, ...]]
+
+
+def note_ids(marks: Marks) -> tuple[str, ...]:
+    return tuple(m.note for m in marks if m.note is not None)
 
 
 def upgrade_layout(raw: object, *parents: str) -> object:
@@ -26,6 +57,8 @@ class AlignedPair:
     target_text: str
     score: float
     source_display: str | None = None
+    source_marks: Marks = ()
+    target_marks: Marks = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +66,8 @@ class Chapter:
     title: str
     pairs: tuple[AlignedPair, ...]
     translated_title: str | None = None
+    title_notes: tuple[str, ...] = ()
+    translated_title_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +75,11 @@ class ChapterStart:
     sentence_index: int
     title: str
     lines: tuple[str, ...] = ()
+    line_marks: tuple[Marks, ...] = ()
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        return tuple(note for marks in self.line_marks for note in note_ids(marks))
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +106,8 @@ class ExtractedText:
     chapter_starts: tuple[ChapterStart, ...]
     metadata: BookMetadata
     gutenberg: bool = False
+    marks: tuple[Marks, ...] = ()
+    notes: Notes = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

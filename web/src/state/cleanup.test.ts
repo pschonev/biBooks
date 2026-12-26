@@ -303,7 +303,7 @@ describe("splitSentence", () => {
   });
 
   it("splitEdited records the edit before the split", () => {
-    const split = splitEdited(sentence, 1, "next one", 4);
+    const split = splitEdited(sentence, 1, { text: "next one", marks: [], notes: {} }, 4);
     expect(split.sentences).toEqual(["Hello there. General Kenobi.", "next", "one"]);
     expect(split.cleanup.map((step) => step.type)).toEqual([
       "edit_sentence",

@@ -40,6 +40,8 @@ function restoreSide(side: ProjectSide): SideData {
       chapter_starts: side.chapter_starts,
       cleanup: side.cleanup,
       deleted: side.deleted ?? [],
+      marks: side.marks ?? [],
+      notes: side.notes ?? {},
     }),
   };
 }

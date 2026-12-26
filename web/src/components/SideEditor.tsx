@@ -100,7 +100,8 @@ export function SideEditor({
       <LineList editor={editor} label={`${title}: lines`} />
       <p className={`text-xs ${MUTED}`}>
         Click a line to select it. Shift-click selects a range, Ctrl or Cmd-click
-        adds single lines. Double-click or press Enter to edit.
+        adds single lines. Double-click or press Enter to edit the
+        text, its formatting and its footnotes.
       </p>
     </section>
   );

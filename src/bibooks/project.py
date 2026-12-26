@@ -14,8 +14,12 @@ from bibooks.domain import (
     ChapterStart,
     Cover,
     Layout,
+    Marks,
+    Notes,
     upgrade_layout,
 )
+from bibooks.ebook import BookNotes
+from bibooks.marks import SideFormat, format_pairs
 
 MANUAL_SCORE = 1.0
 DEFAULT_MAX_ALIGNMENT_SIZE = 8
@@ -90,11 +94,13 @@ class ChapterStartDTO(msgspec.Struct, frozen=True, kw_only=True):
     sentence_index: int
     title: str
     lines: list[str] = msgspec.field(default_factory=list)
+    line_marks: list[Marks] = msgspec.field(default_factory=list)
 
 
-class DeletedLineDTO(msgspec.Struct, frozen=True, kw_only=True):
+class DeletedLineDTO(msgspec.Struct, frozen=True, kw_only=True, omit_defaults=True):
     position: int
     text: str
+    marks: Marks = ()
 
 
 class ProjectSide(msgspec.Struct, frozen=True, kw_only=True):
@@ -105,6 +111,8 @@ class ProjectSide(msgspec.Struct, frozen=True, kw_only=True):
     sentences: list[str]
     chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
     deleted: list[DeletedLineDTO] = msgspec.field(default_factory=list)
+    marks: list[Marks] = msgspec.field(default_factory=list)
+    notes: Notes = msgspec.field(default_factory=dict)
 
 
 class ProjectPair(msgspec.Struct, frozen=True, kw_only=True):
@@ -196,6 +204,25 @@ def validate_deleted(side: ProjectSide, name: str) -> None:
             raise ValueError(msg)
 
 
+def check_marks(text: str, marks: Marks, where: str) -> None:
+    for mark in marks:
+        if not 0 <= mark.start <= mark.end <= len(text):
+            msg = f"{where}: formatting {mark.start}..{mark.end} is outside the text"
+            raise ValueError(msg)
+
+
+def validate_marks(side: ProjectSide, name: str) -> None:
+    """Marks are absent or given for every sentence, and stay inside their text."""
+    if side.marks and len(side.marks) != len(side.sentences):
+        msg = f"{name} has formatting for {len(side.marks)} of {len(side.sentences)} sentences"
+        raise ValueError(msg)
+    for i, marks in enumerate(side.marks):
+        check_marks(side.sentences[i], marks, f"{name} sentence {i}")
+    for note, paragraphs in side.notes.items():
+        for paragraph in paragraphs:
+            check_marks(paragraph.text, paragraph.marks, f"{name} note {note}")
+
+
 def validate_project(project: ProjectFile) -> None:
     validate_alignment(
         project.alignment, len(project.source.sentences), len(project.target.sentences)
@@ -204,6 +231,8 @@ def validate_project(project: ProjectFile) -> None:
     validate_chapter_starts(project.target, "target")
     validate_deleted(project.source, "source")
     validate_deleted(project.target, "target")
+    validate_marks(project.source, "source")
+    validate_marks(project.target, "target")
 
 
 def load_project(data: bytes) -> ProjectFile:
@@ -222,7 +251,7 @@ def dump_project(project: ProjectFile) -> bytes:
 
 def project_to_pairs(project: ProjectFile) -> list[AlignedPair]:
     """Aligned pairs with their texts; pairs without a score (manual edits) get MANUAL_SCORE."""
-    return [
+    pairs = [
         AlignedPair(
             source_indices=tuple(p.source),
             target_indices=tuple(p.target),
@@ -232,6 +261,15 @@ def project_to_pairs(project: ProjectFile) -> list[AlignedPair]:
         )
         for p in project.alignment
     ]
+    return format_pairs(pairs, side_format(project.source), side_format(project.target))
+
+
+def side_format(side: ProjectSide) -> SideFormat:
+    return SideFormat(side.sentences, side.marks)
+
+
+def project_notes(project: ProjectFile) -> BookNotes:
+    return BookNotes(project.source.notes, project.target.notes)
 
 
 def source_chapter_starts(project: ProjectFile) -> tuple[ChapterStart, ...]:
@@ -243,9 +281,12 @@ def target_chapter_starts(project: ProjectFile) -> tuple[ChapterStart, ...]:
 
 
 def chapter_starts(side: ProjectSide) -> tuple[ChapterStart, ...]:
-    return tuple(
-        ChapterStart(c.sentence_index, c.title, tuple(c.lines))
-        for c in side.chapter_starts
+    return tuple(chapter_start_from_dto(c) for c in side.chapter_starts)
+
+
+def chapter_start_from_dto(dto: ChapterStartDTO) -> ChapterStart:
+    return ChapterStart(
+        dto.sentence_index, dto.title, tuple(dto.lines), tuple(dto.line_marks)
     )
 
 

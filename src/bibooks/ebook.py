@@ -3,15 +3,27 @@ import json
 import uuid
 import zipfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 
 import msgspec
 from jinja2 import Environment, PackageLoader
+from markupsafe import Markup
 
-from bibooks.domain import AlignedPair, BookMeta, Chapter, Cover, Layout, display_text
+from bibooks.domain import (
+    AlignedPair,
+    BookMeta,
+    Chapter,
+    Cover,
+    Layout,
+    Marks,
+    Notes,
+    display_text,
+)
+from bibooks.marks import display_marks, join_marks
+from bibooks.markup import BookSide, ChapterNotes, NoteView
 
 MIMETYPE = b"application/epub+zip"
 COVER_EXTENSIONS: Mapping[str, str] = {
@@ -48,12 +60,33 @@ class CoverView:
 
 
 @dataclass(frozen=True, slots=True)
+class BookNotes:
+    """The notes that the marks of each side refer to."""
+
+    source: Notes = field(default_factory=dict)
+    target: Notes = field(default_factory=dict)
+
+
+NO_NOTES = BookNotes()
+
+
+@dataclass(frozen=True, slots=True)
+class RowView:
+    source: Markup
+    target: Markup
+    source_class: str
+    target_class: str
+
+
+@dataclass(frozen=True, slots=True)
 class ChapterView:
     number: int
     file: str
     title: str
-    translated_title: str | None
-    rows: tuple[tuple[str, str], ...]
+    heading: Markup
+    translated_heading: Markup | None
+    rows: tuple[RowView, ...]
+    notes: tuple[NoteView, ...]
 
 
 def cover_view(cover: Cover) -> CoverView:
@@ -92,6 +125,18 @@ def merge_pairs(first: AlignedPair, second: AlignedPair) -> AlignedPair:
             if has_display
             else None
         ),
+        source_marks=join_marks(
+            first.source_text,
+            first.source_marks,
+            second.source_text,
+            second.source_marks,
+        ),
+        target_marks=join_marks(
+            first.target_text,
+            first.target_marks,
+            second.target_text,
+            second.target_marks,
+        ),
     )
 
 
@@ -126,25 +171,68 @@ def render_preview(
     source_language: str,
     target_language: str,
     layout: Layout,
+    notes: BookNotes = NO_NOTES,
 ) -> str:
     """Chapters one after another as a standalone HTML page with the layout's CSS inlined."""
     return ENVIRONMENT.get_template("chapter.xhtml.jinja").render(
         src_lang=source_language,
         tgt_lang=target_language,
-        chapters=chapter_views(chapters),
+        chapters=chapter_views(chapters, source_language, target_language, notes),
         inline_css=layout_css(layout),
     )
 
 
-def chapter_views(chapters: Sequence[Chapter]) -> list[ChapterView]:
+def row_class(name: str, marks: Marks) -> str:
+    """CSS classes of one side of a pair; only its first sentence decides about them."""
+    leading = {m.kind for m in marks if m.start == 0}
+    if "h" in leading:
+        return f"{name} heading"
+    return f"{name} para" if "p" in leading else name
+
+
+def row_view(
+    pair: AlignedPair, source: BookSide, target: BookSide, notes: ChapterNotes
+) -> RowView:
+    shown = display_text(pair)
+    marks = display_marks(pair.source_text, shown, pair.source_marks)
+    return RowView(
+        source=notes.render(source, shown, marks),
+        target=notes.render(target, pair.target_text, pair.target_marks),
+        source_class=row_class("src", marks),
+        target_class=row_class("tgt", pair.target_marks),
+    )
+
+
+def chapter_view(
+    number: int, chapter: Chapter, source: BookSide, target: BookSide
+) -> ChapterView:
+    notes = ChapterNotes(number)
+    translated = chapter.translated_title
+    return ChapterView(
+        number=number,
+        file=f"chapter_{number:03d}.xhtml",
+        title=chapter.title,
+        heading=notes.title(source, chapter.title, chapter.title_notes),
+        translated_heading=(
+            notes.title(target, translated, chapter.translated_title_notes)
+            if translated
+            else None
+        ),
+        rows=tuple(row_view(p, source, target, notes) for p in chapter.pairs),
+        notes=tuple(notes.views()),
+    )
+
+
+def chapter_views(
+    chapters: Sequence[Chapter],
+    source_language: str,
+    target_language: str,
+    notes: BookNotes,
+) -> list[ChapterView]:
+    source = BookSide(source_language, notes.source)
+    target = BookSide(target_language, notes.target)
     return [
-        ChapterView(
-            number=n,
-            file=f"chapter_{n:03d}.xhtml",
-            title=chapter.title,
-            translated_title=chapter.translated_title,
-            rows=tuple((display_text(p), p.target_text) for p in chapter.pairs),
-        )
+        chapter_view(n, chapter, source, target)
         for n, chapter in enumerate(chapters, start=1)
     ]
 
@@ -160,12 +248,18 @@ def render_epub(
     modified: datetime,
     *,
     join_short: bool = False,
+    notes: BookNotes = NO_NOTES,
 ) -> dict[str, bytes]:
     """Render all EPUB files as a mapping of archive path to content."""
     if not chapters:
         msg = "Cannot build an EPUB without chapters"
         raise ValueError(msg)
-    views = chapter_views(join_short_chapters(chapters) if join_short else chapters)
+    views = chapter_views(
+        join_short_chapters(chapters) if join_short else chapters,
+        meta.source_language,
+        meta.target_language,
+        notes,
+    )
     cover = None if meta.cover is None else cover_view(meta.cover)
     context = {
         "title": meta.title,

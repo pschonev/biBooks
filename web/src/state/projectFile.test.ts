@@ -108,6 +108,8 @@ describe("project file", () => {
       "deleted",
       "file_name",
       "language",
+      "marks",
+      "notes",
       "original_text",
       "sentences",
     ]);

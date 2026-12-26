@@ -1,12 +1,20 @@
 import { Bookmark, Check, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Certainty } from "../state/quality";
+import type { Mark, Notes } from "../state/project";
+import { FormattedText } from "./FormattedText";
 import { FOCUS } from "./ui";
+
+export interface PairText {
+  text: string;
+  marks: readonly Mark[];
+  notes: Notes;
+}
 
 interface PairRowProps {
   index: number;
-  sourceText: string;
-  targetText: string;
+  source: PairText;
+  target: PairText;
   chapterTitle: string | null;
   certainty: Certainty;
   score: number | null;
@@ -49,14 +57,14 @@ function scoreTip(certainty: Certainty, score: number | null): string {
   return `${label}. Advanced: match score ${score.toFixed(3)} (lower is better)`;
 }
 
-function Cell({ label, text }: { label: string; text: string }) {
+function Cell({ label, content }: { label: string; content: PairText }) {
   return (
     <span className="block min-w-0 break-words">
       <span className="block text-xs text-slate-600 md:hidden dark:text-slate-400">{label}</span>
-      {text === "" ? (
+      {content.text === "" ? (
         <span className="italic text-slate-500 dark:text-slate-400">Nothing on this side</span>
       ) : (
-        text
+        <FormattedText text={content.text} marks={content.marks} notes={content.notes} />
       )}
     </span>
   );
@@ -64,8 +72,8 @@ function Cell({ label, text }: { label: string; text: string }) {
 
 export function PairRow({
   index,
-  sourceText,
-  targetText,
+  source,
+  target,
   chapterTitle,
   certainty,
   score,
@@ -116,8 +124,8 @@ export function PairRow({
           )}
         </span>
         <span className="grid gap-2 md:grid-cols-2 md:gap-6">
-          <Cell label="Book you are reading" text={sourceText} />
-          <Cell label="Translation" text={targetText} />
+          <Cell label="Book you are reading" content={source} />
+          <Cell label="Translation" content={target} />
         </span>
       </button>
       {selected && children}

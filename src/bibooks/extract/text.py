@@ -7,7 +7,7 @@ from functools import cache
 
 import pysbd
 
-from bibooks.domain import BookMetadata
+from bibooks.domain import BookMetadata, Marks, Notes
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,7 @@ type SentenceSplitter = Callable[[str], list[str]]
 class Paragraph:
     text: str
     heading: bool = False
+    marks: Marks = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,7 @@ class RawBook:
     paragraphs: tuple[Paragraph, ...]
     toc: tuple[RawEntry, ...] = ()
     metadata: BookMetadata = field(default_factory=BookMetadata)
+    notes: Notes = field(default_factory=dict)
 
 
 def normalize_line(text: str) -> str:

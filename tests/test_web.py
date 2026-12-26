@@ -260,7 +260,12 @@ def test_extract_book_reports_heading_lines_of_automatic_chapters(
         },
     )
     extracted = web.extract_book(str(path), "en")
-    assert extracted.sentences == ["Body one.", "Body two.", "Body three.", "Body four."]
+    assert extracted.sentences == [
+        "Body one.",
+        "Body two.",
+        "Body three.",
+        "Body four.",
+    ]
     assert [(c.sentence_index, c.title, c.lines) for c in extracted.chapter_starts] == [
         (0, "One", ["One"]),
         (2, "Two", ["Two"]),

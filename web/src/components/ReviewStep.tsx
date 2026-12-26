@@ -12,9 +12,11 @@ import {
   type AlignmentHistory,
   type AppAction,
   type AppState,
+  type SideData,
   sideSentences,
 } from "../state/app";
 import { focusLost } from "../state/keyboard";
+import { joinMarks } from "../state/marks";
 import { certaintyOf, summarize, verdictOf } from "../state/quality";
 import {
   describeSpot,
@@ -27,7 +29,7 @@ import { chapterStartMap, pairChapterTitle, rowPosition, visibleRows } from "../
 import { useAlignmentEditor } from "../useAlignmentEditor";
 import { useHistoryShortcut } from "../useHistoryShortcut";
 import { PairEditor } from "./PairEditor";
-import { PairRow } from "./PairRow";
+import { PairRow, type PairText } from "./PairRow";
 import { QualityCard } from "./QualityCard";
 import { SpotsPanel } from "./SpotsPanel";
 import { BUTTON_SMALL, ERROR_TEXT, FOCUS, MUTED } from "./ui";
@@ -40,6 +42,15 @@ interface ReviewStepProps {
 
 const ESTIMATED_ROW_HEIGHT = 110;
 const OVERSCAN = 8;
+
+function pairText(side: SideData, indices: readonly number[]): PairText {
+  const { sentences, marks, notes } = side.history.present;
+  return {
+    text: joinSentences(sentences, indices),
+    marks: joinMarks(sentences, marks, indices),
+    notes: notes ?? {},
+  };
+}
 
 export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
   const source = sideSentences(state.source);
@@ -187,8 +198,8 @@ export function ReviewStep({ state, history, dispatch }: ReviewStepProps) {
                   >
                     <PairRow
                       index={row}
-                      sourceText={joinSentences(source, pair.source)}
-                      targetText={joinSentences(target, pair.target)}
+                      source={pairText(state.source, pair.source)}
+                      target={pairText(state.target, pair.target)}
                       chapterTitle={pairChapterTitle(pair, starts)}
                       certainty={certaintyOf(pair, report)}
                       score={pair.score}

@@ -14,11 +14,13 @@ from bibooks.domain import (
     AlignedPair,
     BookMeta,
     Chapter,
-    ChapterStart,
     Layout,
+    Marks,
+    Notes,
     upgrade_layout,
 )
 from bibooks.ebook import (
+    BookNotes,
     alignment_json,
     epub_bytes,
     join_short_chapters,
@@ -34,10 +36,12 @@ from bibooks.project import (
     ProjectPair,
     ProjectSettings,
     ProjectSide,
+    chapter_start_from_dto,
     decode_cover,
     dump_project,
     encode_cover,
     load_project,
+    project_notes,
     project_to_meta,
     project_to_pairs,
     source_chapter_starts,
@@ -54,6 +58,8 @@ class PairDTO(msgspec.Struct, frozen=True):
     target_text: str
     score: float
     source_display: str | None = None
+    source_marks: Marks = ()
+    target_marks: Marks = ()
 
 
 class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
@@ -71,6 +77,8 @@ class BookRequest(msgspec.Struct, frozen=True, kw_only=True):
     cover_base64: str | None = None
     chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
     target_chapter_starts: list[ChapterStartDTO] = msgspec.field(default_factory=list)
+    source_notes: Notes = msgspec.field(default_factory=dict)
+    target_notes: Notes = msgspec.field(default_factory=dict)
 
 
 class MetadataDTO(msgspec.Struct, frozen=True):
@@ -90,6 +98,8 @@ class ExtractedDTO(msgspec.Struct, frozen=True):
     chapter_starts: list[ChapterStartDTO]
     metadata: MetadataDTO
     removed_sentences: int
+    marks: list[Marks] = msgspec.field(default_factory=list)
+    notes: Notes = msgspec.field(default_factory=dict)
 
 
 class QualityReportDTO(msgspec.Struct, frozen=True):
@@ -115,6 +125,8 @@ def pair_to_dto(pair: AlignedPair) -> PairDTO:
         target_text=pair.target_text,
         score=pair.score,
         source_display=pair.source_display,
+        source_marks=pair.source_marks,
+        target_marks=pair.target_marks,
     )
 
 
@@ -126,6 +138,8 @@ def pair_from_dto(dto: PairDTO) -> AlignedPair:
         target_text=dto.target_text,
         score=dto.score,
         source_display=dto.source_display,
+        source_marks=dto.source_marks,
+        target_marks=dto.target_marks,
     )
 
 
@@ -151,7 +165,10 @@ def extract_book(path: str, language: str, *, auto_clean: bool = True) -> Extrac
         sentences=list(extracted.sentences),
         chapter_starts=[
             ChapterStartDTO(
-                sentence_index=c.sentence_index, title=c.title, lines=list(c.lines)
+                sentence_index=c.sentence_index,
+                title=c.title,
+                lines=list(c.lines),
+                line_marks=list(c.line_marks),
             )
             for c in extracted.chapter_starts
         ],
@@ -167,6 +184,8 @@ def extract_book(path: str, language: str, *, auto_clean: bool = True) -> Extrac
             gutenberg=extracted.gutenberg,
         ),
         removed_sentences=removed,
+        marks=list(extracted.marks),
+        notes=extracted.notes,
     )
 
 
@@ -247,14 +266,8 @@ def request_chapters(
         source_sentences,
         request.chapter_regex or None,
         request.title,
-        [
-            ChapterStart(c.sentence_index, c.title, tuple(c.lines))
-            for c in request.chapter_starts
-        ],
-        [
-            ChapterStart(c.sentence_index, c.title, tuple(c.lines))
-            for c in request.target_chapter_starts
-        ],
+        [chapter_start_from_dto(c) for c in request.chapter_starts],
+        [chapter_start_from_dto(c) for c in request.target_chapter_starts],
     )
 
 
@@ -280,7 +293,11 @@ def preview_html(
         excerpt.append(replace(chapter, pairs=chapter.pairs[:remaining]))
         remaining -= len(chapter.pairs)
     return render_preview(
-        excerpt, request.source_language, request.target_language, request.layout
+        excerpt,
+        request.source_language,
+        request.target_language,
+        request.layout,
+        BookNotes(request.source_notes, request.target_notes),
     )
 
 
@@ -307,6 +324,7 @@ def build_epub(
             request.layout,
             datetime.now(UTC),
             join_short=request.join_short_pairs,
+            notes=BookNotes(request.source_notes, request.target_notes),
         )
     )
 
@@ -365,5 +383,6 @@ def build_project_epub(project: ProjectFile) -> bytes:
             project.settings.layout,
             datetime.now(UTC),
             join_short=project.settings.join_short_pairs,
+            notes=project_notes(project),
         )
     )

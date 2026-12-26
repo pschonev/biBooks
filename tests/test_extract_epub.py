@@ -182,7 +182,10 @@ def test_chapter_headings_leave_the_text_and_become_title_lines(
     tmp_path: Path, epub_kit: EpubKit, *, with_toc: bool
 ) -> None:
     kit = epub_kit
-    headings = ("Chapter One. In which things begin", "Chapter Two. In which they go on")
+    headings = (
+        "Chapter One. In which things begin",
+        "Chapter Two. In which they go on",
+    )
     targets = ("body.xhtml#c1", "body.xhtml#c2")
     toc = kit.nav(list(zip(headings, targets, strict=True))) if with_toc else None
     path = kit.make_epub(

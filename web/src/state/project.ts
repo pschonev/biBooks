@@ -13,15 +13,40 @@ export type CleanupStep =
   | { type: "restore_sentences"; indices: number[] }
   | { type: "title_chapter"; indices: number[]; title: string };
 
+export type MarkKind =
+  | "i"
+  | "b"
+  | "u"
+  | "s"
+  | "sc"
+  | "sup"
+  | "sub"
+  | "br"
+  | "note"
+  | "p"
+  | "h";
+
+/** Formatting of a text, with offsets in code points as in Python. */
+export type Mark = [kind: MarkKind, start: number, end: number, note: string | null];
+
+export interface RichText {
+  text: string;
+  marks: Mark[];
+}
+
+export type Notes = Record<string, RichText[]>;
+
 export interface ChapterStart {
   sentence_index: number;
   title: string;
   lines?: string[];
+  line_marks?: Mark[][];
 }
 
 export interface DeletedLine {
   position: number;
   text: string;
+  marks?: Mark[];
 }
 
 export interface SideState {
@@ -29,6 +54,8 @@ export interface SideState {
   chapter_starts: ChapterStart[];
   cleanup: CleanupStep[];
   deleted: DeletedLine[];
+  marks?: Mark[][];
+  notes?: Notes;
 }
 
 export interface ProjectSide extends SideState {

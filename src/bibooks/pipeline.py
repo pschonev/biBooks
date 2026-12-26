@@ -27,11 +27,20 @@ from bibooks.domain import (
     Cover,
     ExtractedText,
 )
-from bibooks.ebook import alignment_json, alignment_json_path, render_epub, write_epub
+from bibooks.ebook import (
+    NO_NOTES,
+    BookNotes,
+    alignment_json,
+    alignment_json_path,
+    render_epub,
+    write_epub,
+)
 from bibooks.extract import apply_cleaning, extract_text
+from bibooks.marks import SideFormat, format_pairs
 from bibooks.project import (
     DEFAULT_AUTHOR,
     load_project,
+    project_notes,
     project_to_meta,
     project_to_pairs,
     source_chapter_starts,
@@ -130,7 +139,11 @@ def align_book(
         aligner,
     )
     log_quality(summarize(pairs))
-    return pairs
+    return format_pairs(
+        pairs,
+        SideFormat(source.sentences, source.marks),
+        SideFormat(target.sentences, target.marks),
+    )
 
 
 def render_book(
@@ -143,6 +156,7 @@ def render_book(
     output: OutputConfig,
     *,
     stress: bool,
+    notes: BookNotes = NO_NOTES,
 ) -> Path:
     """Split an alignment into chapters and write the EPUB (and optionally the alignment JSON)."""
     check_stress(meta.source_language, stress=stress)
@@ -161,6 +175,7 @@ def render_book(
         output.layout,
         datetime.now(UTC),
         join_short=output.join_short_pairs,
+        notes=notes,
     )
     write_epub(output.path, files)
     logger.info(
@@ -205,6 +220,7 @@ def run(config: AppConfig) -> Path:
         meta,
         config.output,
         stress=config.source.stress,
+        notes=BookNotes(source.notes, target.notes),
     )
 
 
@@ -232,4 +248,5 @@ def run_project(
             save_alignment_json=save_alignment_json,
         ),
         stress=stress or project.settings.stress,
+        notes=project_notes(project),
     )

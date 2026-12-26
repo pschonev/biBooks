@@ -1,5 +1,6 @@
 import type { Pair } from "../engine/protocol";
-import type { ProjectPair } from "./project";
+import { joinMarks } from "./marks";
+import type { Mark, ProjectPair } from "./project";
 
 export type PairSide = "source" | "target";
 
@@ -27,6 +28,8 @@ export function toEnginePairs(
   pairs: readonly ProjectPair[],
   source: readonly string[],
   target: readonly string[],
+  sourceMarks?: readonly Mark[][],
+  targetMarks?: readonly Mark[][],
 ): Pair[] {
   return pairs.map((p) => ({
     source_indices: p.source,
@@ -35,6 +38,8 @@ export function toEnginePairs(
     target_text: joinSentences(target, p.target),
     score: p.score ?? MANUAL_SCORE,
     source_display: null,
+    source_marks: joinMarks(source, sourceMarks, p.source),
+    target_marks: joinMarks(target, targetMarks, p.target),
   }));
 }
 

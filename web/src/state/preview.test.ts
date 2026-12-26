@@ -34,4 +34,9 @@ describe("preview", () => {
     expect(doc.indexOf("font-size:120%")).toBeLessThan(doc.indexOf("</head>"));
     expect(doc.endsWith("<body>x</body></html>")).toBe(true);
   });
+
+  it("keeps links to notes inside the preview", () => {
+    const doc = previewDocument("<html><head></head><body>x</body></html>", 100);
+    expect(doc).toContain('<head><base href="about:srcdoc">');
+  });
 });
