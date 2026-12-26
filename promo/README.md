@@ -28,7 +28,9 @@ Source of the biBooks trailer, made with [HyperFrames](https://github.com/heygen
 
    The opening e-reader page is the body of a real CLI build of the first Don Quijote paragraphs (`out/quijote/`, Gutenberg #2000 Spanish and #996 Ormsby's English, both public domain), pasted into `#book-page`.
 
-   The Read slide uses no clip: the recording also saves both book previews (`out/clips/verne-preview-*.html`), whose body is pasted into the two e-reader pages in `index.html`.
+   The opening shows the alternating layout. Step 5 (25.9 s) shows the same Don Quijote passage side by side, then in Translation on tap. Both pages are HTML in `index.html`, not recordings. The T2 marker opens the English translation at 29.55 s (T1 is the chapter title). Keep the marker, the note and the text in sync if you change the excerpt.
+
+   The four examples starting at 32.4 s use HTML and CSS. Adjust `tileAt` for their stagger. The flags and closing card take their timing from their respective `data-start` values.
 4. Check and render: `npm run check`, then `npx hyperframes render -q delivery -o renders/trailer.mp4`. The delivery render is close to GitHub's 10 MB attachment limit, so compress it: `ffmpeg -i renders/trailer.mp4 -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -movflags +faststart -an renders/trailer-small.mp4` (about 4 MB, visually identical).
 
 `texts/` holds the short excerpt used for the first recording, with one clean chapter title per side. `../books/verne/` holds chapters 1-3 used for the matching clip (Verne in French and George Makepeace Towle's English translation, both public domain).
